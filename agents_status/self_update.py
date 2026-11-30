@@ -198,6 +198,8 @@ def _ssl_context() -> ssl.SSLContext:
         context.load_default_certs()
     else:
         context = ssl.create_default_context()
+        # 사내 TLS 검사 CA는 AKI 확장이 없는 경우가 많아 Python 3.13+ 엄격 검사만 해제함
+        context.verify_flags &= ~ssl.VERIFY_X509_STRICT
     context.load_verify_locations(cafile=certifi.where())
     return context
 

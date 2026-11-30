@@ -154,6 +154,16 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
         self.assertTrue(context.check_hostname)
 
+    def test_linux_context_relaxes_only_strict_x509_flag(self):
+        strict = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        strict.verify_flags |= ssl.VERIFY_X509_STRICT | ssl.VERIFY_X509_PARTIAL_CHAIN
+        with patch.object(update.sys, "platform", "linux"), patch.object(update.ssl, "create_default_context", return_value=strict):
+            context = update._ssl_context()
+        self.assertFalse(context.verify_flags & ssl.VERIFY_X509_STRICT)
+        self.assertTrue(context.verify_flags & ssl.VERIFY_X509_PARTIAL_CHAIN)
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(context.check_hostname)
+
     def test_native_trust_store_is_used_on_macos_and_windows(self):
         for system in ("darwin", "win32"):
             with self.subTest(system=system), patch.object(update.sys, "platform", system), patch.object(update.truststore, "SSLContext") as factory:
