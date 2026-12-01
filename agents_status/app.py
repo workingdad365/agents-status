@@ -39,6 +39,7 @@ from .instructions import (
     restore_bundled_instructions, sync_instructions, user_instructions_path,
 )
 from .defaults import apply_defaults
+from .latest import LOOKUP_FAILED, is_outdated, latest_versions
 
 
 def _cell_to_index(text: str, cell: int) -> int:
@@ -338,6 +339,8 @@ class AgentsStatusApp(App[None]):
         self.statuses: list[AgentStatus] = []
         self._updated_agents: set[str] = set()
         self._update_versions: dict[str, str] = {}
+        self.latest: dict[str, str | None] = {}
+        self._checking_latest = False
         self.busy = False
         self._quitting = False
         self.available_release: Release | None = None
@@ -380,7 +383,7 @@ class AgentsStatusApp(App[None]):
         for widget in self.screen.walk_children(Widget):
             widget.ALLOW_SELECT = isinstance(widget, SelectableRichLog)
         table = self.query_one(DataTable)
-        table.add_columns("상태", "에이전트", "버전", "프로바이더", "실행 파일")
+        table.add_columns("상태", "에이전트", "버전", "최신", "프로바이더", "실행 파일")
         acknowledge_startup()
         self.load_statuses()
         if installation_root() is not None:
@@ -423,11 +426,13 @@ class AgentsStatusApp(App[None]):
             self.notify(f"{error}\n{RELEASE_PAGES[key]}", title="브라우저 실행 실패", severity="error", timeout=8)
 
     @work(exclusive=True, group="scan")
-    async def load_statuses(self) -> None:
+    async def load_statuses(self, refresh_latest: bool = False) -> None:
         self.busy = True
         self._set_buttons(True)
+        log = self.query_one("#log", RichLog)
         try:
             self.statuses = await scan_agents()
+            attempted = set(self._update_versions)
             for status in self.statuses:
                 previous = self._update_versions.get(status.spec.key)
                 if (status.status == StatusKind.INSTALLED
@@ -436,8 +441,22 @@ class AgentsStatusApp(App[None]):
                         and status.version != previous):
                     self._updated_agents.add(status.spec.key)
             self._update_versions.clear()
+            self._checking_latest = True
             self._render_table()
-            self.query_one("#log", RichLog).write("[green]상태 조회를 완료했습니다.[/green]")
+            try:
+                self.latest, errors = await asyncio.to_thread(latest_versions, tuple(self.statuses), refresh=refresh_latest)
+            finally:
+                self._checking_latest = False
+            self._render_table()
+            if errors:
+                log.write(Text(f"최신 버전 확인 실패 {len(errors)}건: {errors[0]}"))
+            for status in self.statuses:
+                if status.spec.key in attempted and is_outdated(status, self.latest.get(status.spec.key)):
+                    log.write(Text(
+                        f"{status.spec.name}: 업데이트 후에도 최신 버전({self.latest[status.spec.key]})보다 낮음. "
+                        f"현재 {status.version}"
+                    ))
+            log.write("[green]상태 조회를 완료했습니다.[/green]")
         finally:
             self.busy = False
             self._set_buttons(False)
@@ -451,14 +470,17 @@ class AgentsStatusApp(App[None]):
             StatusKind.CONFIG_ONLY: "yellow",
             StatusKind.MISSING: "dim",
         }
+        outdated = 0
         for status in sorted(self.statuses, key=lambda item: item.spec.name.casefold()):
             path = str(status.executable) if status.executable else "-"
             updated = status.status == StatusKind.INSTALLED and status.spec.key in self._updated_agents
-            label = "갱신됨" if updated else status.status
-            color = "cyan" if updated else colors[status.status]
+            available = is_outdated(status, self.latest.get(status.spec.key)) is True
+            outdated += available
+            label = "업데이트 가능" if available else "갱신됨" if updated else status.status
+            color = "magenta" if available else "cyan" if updated else colors[status.status]
             table.add_row(
                 f"[{color}]{label}[/{color}]",
-                status.spec.name, status.version, status.provider, path,
+                status.spec.name, status.version, self._latest_label(status), status.provider, path,
                 key=status.spec.key,
             )
         if selected_key in table.rows:
@@ -467,9 +489,23 @@ class AgentsStatusApp(App[None]):
         self.query_one("#summary", Static).update(
             f"[b]합계 {len(self.statuses)}개[/b]  "
             f"[green]설치 {counts[StatusKind.INSTALLED]}[/green]  "
-            f"[yellow]설정만 {counts[StatusKind.CONFIG_ONLY]}[/yellow]  "
+            + (f"[magenta]업데이트 가능 {outdated}[/magenta]  " if outdated else "")
+            + f"[yellow]설정만 {counts[StatusKind.CONFIG_ONLY]}[/yellow]  "
             f"[dim]미설치 {counts[StatusKind.MISSING]}[/dim]"
         )
+
+    def _latest_label(self, status: AgentStatus) -> str:
+        if status.status != StatusKind.INSTALLED:
+            return "-"
+        if self._checking_latest:
+            return "확인 중…"
+        if status.spec.key not in self.latest:
+            return "-"
+        return self.latest[status.spec.key] or LOOKUP_FAILED
+
+    def _update_needed(self, status: AgentStatus) -> bool:
+        """최신 버전이 확인된 에이전트만 제외하며 판단할 수 없으면 업데이트를 허용함."""
+        return is_outdated(status, self.latest.get(status.spec.key)) is not False
 
     def _selected(self) -> AgentStatus | None:
         table = self.query_one(DataTable)
@@ -484,9 +520,9 @@ class AgentsStatusApp(App[None]):
         operation = "설치" if status and status.status != StatusKind.INSTALLED else "업데이트"
         button = self.query_one("#update", Button)
         button.label = operation
-        button.disabled = disabled or status is None
+        button.disabled = disabled or status is None or not self._update_needed(status)
         self.query_one("#update-all", Button).disabled = disabled or not any(
-            item.status == StatusKind.INSTALLED for item in self.statuses
+            item.status == StatusKind.INSTALLED and self._update_needed(item) for item in self.statuses
         )
         self.query_one("#delete", Button).disabled = disabled or status is None or status.status == StatusKind.MISSING
         self.query_one("#sync", Button).disabled = disabled or status is None
@@ -760,7 +796,7 @@ class AgentsStatusApp(App[None]):
     def action_refresh(self) -> None:
         if not self.busy:
             self.query_one("#log", RichLog).write("상태를 다시 조회합니다…")
-            self.load_statuses()
+            self.load_statuses(refresh_latest=True)
 
     def action_update(self) -> None:
         if self.busy:
@@ -770,6 +806,9 @@ class AgentsStatusApp(App[None]):
             self.notify("에이전트를 선택해 주세요.", severity="warning")
             return
         operation = "업데이트" if status.status == StatusKind.INSTALLED else "설치"
+        if operation == "업데이트" and not self._update_needed(status):
+            self.notify(f"이미 최신 버전입니다({self.latest[status.spec.key]}).", title=status.spec.name, timeout=5)
+            return
         command, reason = update_command(status) if operation == "업데이트" else install_command(status)
         if command is None:
             self.notify(reason, title=status.spec.name, severity="warning", timeout=5)
@@ -796,7 +835,7 @@ class AgentsStatusApp(App[None]):
         if self.busy:
             return
         statuses = tuple(sorted(self.statuses, key=lambda item: item.spec.name.casefold()))
-        if not any(item.status == StatusKind.INSTALLED for item in statuses):
+        if not any(item.status == StatusKind.INSTALLED and self._update_needed(item) for item in statuses):
             return
         self.busy = True
         self._set_buttons(True)
@@ -812,6 +851,10 @@ class AgentsStatusApp(App[None]):
                 if status.status != StatusKind.INSTALLED:
                     skipped += 1
                     log.write(Text("건너뜀: 설치되지 않은 에이전트"))
+                    continue
+                if not self._update_needed(status):
+                    skipped += 1
+                    log.write(Text(f"건너뜀: 최신 버전 사용 중({self.latest[status.spec.key]})"))
                     continue
                 try:
                     command, reason = update_command(status)
