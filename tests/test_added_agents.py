@@ -4,10 +4,14 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
+from textual.widgets import RichLog
+
+from agents_status.app import AgentsStatusApp, ConfirmDelete
 from agents_status.core import (
-    AGENTS, AgentStatus, StatusKind, _version, config_paths, install_command, scan_agent, uninstall_plan, update_command,
+    AGENTS, AgentStatus, CommandResult, StatusKind, UninstallPlan, _version, config_paths, install_command, scan_agent,
+    uninstall_plan, update_command,
 )
 from agents_status.instructions import sync_instructions
 from agents_status.latest import ReleaseSource, fetch_latest, parse_version, release_source
@@ -265,6 +269,12 @@ class AddedAgentTests(unittest.TestCase):
             plan, reason = uninstall_plan(self.status("kiro", executable), home=self.home)
             self.assertIsNone(plan)
             self.assertIn("앱 목록", reason)
+            self.assertIn("다시 선택해 삭제(Y)", reason)
+            # MSI 설치 폴더와 데이터 디렉터리가 대소문자만 다른 같은 폴더이므로, MSI 삭제 후에만 설정을 지우도록 안내함.
+            self.assertEqual(config_paths(SPECS["kiro"], home=self.home)[1].parent, executable.parent.parent)
+            self.assertEqual(config_paths(SPECS["kiro"], home=self.home)[1].name.lower(), executable.parent.name.lower())
+            plan, reason = uninstall_plan(AgentStatus(SPECS["kiro"], StatusKind.CONFIG_ONLY, None, "-", "-"), home=self.home)
+            self.assertEqual((plan, reason), (UninstallPlan(), ""))
 
     @unittest.skipIf(sys.platform == "win32", "POSIX 심볼릭 링크 검증")
     def test_vibe_uv_tool_update_and_uninstall(self):
@@ -328,6 +338,24 @@ class AddedAgentTests(unittest.TestCase):
                 mimo = self.file("tools/mimo.exe", PE)
                 plan, reason = uninstall_plan(self.status("mimo", mimo), home=self.home)
                 self.assertEqual(plan.paths, (mimo,))
+
+    def test_goose_windows_notes_preserved_runtime_dlls(self):
+        with patch("agents_status.core.sys.platform", "win32"), patch("agents_status.core._which", return_value=None):
+            goose = self.file(".local/bin/goose.exe", PE)
+            plan, reason = uninstall_plan(self.status("goose", goose), home=self.home)
+            self.assertEqual((plan.paths, plan.notes, reason), ((goose,), (), ""))
+            for name in ("libgcc_s_seh-1.dll", "libwinpthread-1.dll", "other.dll"):
+                self.file(f".local/bin/{name}", PE)
+            plan, reason = uninstall_plan(self.status("goose", goose), home=self.home)
+            self.assertEqual(plan.paths, (goose,))
+            self.assertEqual(len(plan.notes), 1)
+            self.assertIn("libgcc_s_seh-1.dll, libwinpthread-1.dll)", plan.notes[0])
+            self.assertNotIn("other.dll", plan.notes[0])
+            self.assertIn(str(goose.parent), plan.notes[0])
+        with patch("agents_status.core.sys.platform", "linux"):
+            goose = self.file(".local/bin/goose")
+            plan, reason = uninstall_plan(self.status("goose", goose), home=self.home)
+            self.assertEqual(plan.notes, ())
 
     @unittest.skipIf(sys.platform == "win32", "POSIX 심볼릭 링크 검증")
     def test_codebuddy_unix_native_link_and_copy(self):
@@ -402,6 +430,45 @@ class AddedAgentTests(unittest.TestCase):
             with self.subTest(source=source), patch("agents_status.latest._fetch_json", return_value=payload) as fetch:
                 self.assertEqual(fetch_latest(source), expected)
                 fetch.assert_called_once_with(url)
+
+
+class DeleteGuidanceAppTests(unittest.IsolatedAsyncioTestCase):
+    async def run_delete(self, plan, reason="", key="n"):
+        status = AgentStatus(SPECS["goose"], StatusKind.INSTALLED, Path("goose.exe"), "1.61.1", "-")
+        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[status])), \
+                patch("agents_status.app.uninstall_plan", return_value=(plan, reason)), \
+                patch("agents_status.app.run_uninstall", AsyncMock(return_value=CommandResult(0, "삭제를 완료했습니다."))) as run:
+            app = AgentsStatusApp()
+            async with app.run_test(size=(120, 40)) as pilot:
+                await pilot.pause()
+                await pilot.click("#delete")
+                await pilot.pause()
+                dialog = "\n".join(str(widget.render()) for widget in app.screen.query("Static")) \
+                    if isinstance(app.screen, ConfirmDelete) else None
+                if dialog is not None:
+                    await pilot.press(key)
+                    await pilot.pause()
+                    await pilot.pause()
+                log = "\n".join(line.text for line in app.query_one(RichLog).lines)
+        return dialog, log, run
+
+    async def test_notes_are_shown_before_and_after_delete(self):
+        note = "C:\\Users\\me\\.local\\bin에 남은 DLL을 직접 삭제해 주세요."
+        dialog, log, run = await self.run_delete(UninstallPlan(paths=(Path("goose.exe"),), notes=(note,)))
+        self.assertIn(f"안내: {note}", dialog)
+        run.assert_awaited_once()
+        self.assertLess(log.index("삭제를 완료했습니다."), log.index(f"안내: {note}"))
+
+    async def test_plan_without_notes_logs_no_guidance(self):
+        dialog, log, run = await self.run_delete(UninstallPlan(paths=(Path("goose.exe"),)))
+        self.assertNotIn("안내:", dialog)
+        self.assertNotIn("안내:", log)
+
+    async def test_blocked_delete_reason_is_logged(self):
+        dialog, log, run = await self.run_delete(None, "Windows 설정의 앱 목록에서 삭제한 뒤 다시 삭제(Y)해 주세요.")
+        self.assertIsNone(dialog)
+        run.assert_not_awaited()
+        self.assertIn("Goose 삭제 안 함: Windows 설정의 앱 목록에서 삭제한 뒤 다시 삭제(Y)해 주세요.", log)
 
 
 if __name__ == "__main__":

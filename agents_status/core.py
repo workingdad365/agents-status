@@ -69,6 +69,8 @@ class UninstallPlan:
     variables: tuple[str, ...] = ()
     # 삭제 전에 실행할 정리 명령(실행 중인 데몬 종료 등). 실패해도 삭제는 계속함.
     prepare: UpdateCommand | None = None
+    # 앱이 처리하지 않는 수동 정리 안내. 삭제 확인 창과 삭제 완료 후 로그에 표시함.
+    notes: tuple[str, ...] = ()
 
     @property
     def display(self) -> str:
@@ -1353,7 +1355,10 @@ def uninstall_plan(status: AgentStatus, *, home: Path | None = None) -> tuple[Un
         command, reason = _uv_tool_command(executable, "uninstall")
         return (UninstallPlan(command), "") if command else (None, reason)
     if status.spec.key == "kiro" and sys.platform == "win32":
-        return None, "Windows용 Kiro CLI(MSI 설치)는 Windows 설정의 앱 목록에서 삭제해 주세요."
+        # MSI가 설치한 %LOCALAPPDATA%\Kiro-Cli는 데이터 디렉터리(kiro-cli)와 같은 폴더이므로(대소문자 무시), 설치된
+        # 상태에서 설정을 삭제하면 프로그램 파일도 지워짐. MSI 삭제 후 남은 데이터는 설정만 남은 상태에서 삭제함.
+        return None, ("Windows용 Kiro CLI는 MSI로 설치되어 이 앱에서 삭제하지 않습니다. Windows 설정의 앱 목록에서 "
+                      "Kiro CLI를 삭제한 뒤, 설정까지 지우려면 이 앱에서 Kiro CLI를 다시 선택해 삭제(Y)해 주세요.")
     if status.spec.key == "codebuddy" and (paths := _codebuddy_native(executable, resolved, base)):
         return UninstallPlan(paths=paths), ""
     native = (
@@ -1366,13 +1371,18 @@ def uninstall_plan(status: AgentStatus, *, home: Path | None = None) -> tuple[Un
         # Windows 설치기는 %USERPROFILE%\bin에 droid.exe를 두며, 공용 디렉터리이므로 사용자 PATH 항목은 보존함.
         return UninstallPlan(paths=(executable,)), ""
     if status.spec.key == "goose" and native and executable.stem.lower() == "goose" and location.parent in installed:
-        # 설치 스크립트와 goose update가 남기는 .old 백업도 삭제함. Windows에서 함께 설치되는 런타임 DLL은
-        # 공용 디렉터리에 있어 Goose 전용인지 판별할 수 없으므로 보존함.
+        # 설치 스크립트와 goose update가 남기는 .old 백업도 삭제함. 이전 Windows 설치기(gnu 빌드)가 복사한 MinGW
+        # 런타임 DLL은 공용 디렉터리에서 다른 프로그램과 함께 쓸 수 있으므로 보존하고 안내만 표시함.
         backups = tuple(
             backup for backup in dict.fromkeys((executable.with_name(executable.name + ".old"), executable.with_name("goose.old")))
             if backup.is_file()
         )
-        return UninstallPlan(paths=(executable, *backups)), ""
+        dlls = tuple(name for name in _GOOSE_RUNTIME_DLLS if (executable.parent / name).is_file()) if sys.platform == "win32" else ()
+        notes = (
+            f"이전 Goose 설치기가 복사한 MinGW 런타임 DLL({', '.join(dlls)})은 다른 프로그램과 함께 쓸 수 있어 보존합니다. "
+            f"다른 프로그램이 쓰지 않는다면 {executable.parent}에서 직접 삭제해 주세요.",
+        ) if dlls else ()
+        return UninstallPlan(paths=(executable, *backups), notes=notes), ""
     if status.spec.key == "mimo" and native and executable.stem.lower() == "mimo":
         root = base / ".mimocode/bin"
         if location.parent == root.resolve():
@@ -1434,6 +1444,10 @@ def _qwen_standalone(executable: Path) -> Path | None:
             and (root / ("node/node.exe" if target.suffix == ".cmd" else "node/bin/node")).is_file()):
         return root
     return None
+
+
+# 이전 Goose Windows 설치 파일(gnu 빌드)에 포함된 런타임 DLL. 현재 msvc 빌드는 goose.exe만 포함함.
+_GOOSE_RUNTIME_DLLS = ("libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll")
 
 
 def _grok_install_root(executable: Path, resolved: Path) -> Path | None:

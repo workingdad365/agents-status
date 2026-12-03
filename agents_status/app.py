@@ -263,6 +263,8 @@ class ConfirmDelete(ModalScreen[bool | None]):
         with Vertical():
             yield Label(f"[b]{self.status.spec.name}[/b] 삭제 시 설정도 삭제하시겠습니까? (Y/N)")
             yield Static(self.plan.display, markup=False)
+            for note in self.plan.notes:
+                yield Static(f"안내: {note}", markup=False)
             yield Static("Y: 아래 설정·인증·사용 기록까지 삭제\n" + "\n".join(map(str, config_paths(self.status.spec))), markup=False)
             if self.status.spec.key in ("pi", "pi-bolt"):
                 yield Static("Pi와 Pi-Bolt는 위 설정을 공유합니다.")
@@ -734,6 +736,8 @@ class AgentsStatusApp(App[None]):
             return
         plan, reason = uninstall_plan(status)
         if plan is None:
+            # 알림은 잠시 후 사라지므로 수동 삭제 안내 등 사유를 로그에도 남김.
+            self.query_one("#log", RichLog).write(Text(f"{status.spec.name} 삭제 안 함: {reason}"))
             self.notify(reason, title=status.spec.name, severity="warning", timeout=5)
             return
         self.push_screen(
@@ -755,8 +759,14 @@ class AgentsStatusApp(App[None]):
                 on_output=lambda line: log.write(Text.from_ansi(line)),
             )
             log.write(Text(result.output))
-            self.notify("삭제를 완료했습니다." if result.returncode == 0 else "삭제에 실패했습니다. 로그를 확인해 주세요.",
-                        title=status.spec.name, severity="information" if result.returncode == 0 else "error")
+            if result.returncode == 0:
+                for note in plan.notes:
+                    log.write(Text(f"안내: {note}"))
+            if result.returncode:
+                message = "삭제에 실패했습니다. 로그를 확인해 주세요."
+            else:
+                message = "삭제를 완료했습니다. 로그의 안내를 확인해 주세요." if plan.notes else "삭제를 완료했습니다."
+            self.notify(message, title=status.spec.name, severity="information" if result.returncode == 0 else "error")
         finally:
             self.query_one("#progress", LoadingIndicator).styles.display = "none"
             self.query_one("#activity", Label).update("")

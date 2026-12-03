@@ -202,8 +202,8 @@ npm/Bun/Homebrew 설치가 확인되면 Kimi Code, Qwen Code, Qoder CLI와 같�
 공식 설치본의 삭제 범위는 다음과 같음. 설정 삭제를 선택하지 않으면 설정, 인증, 세션은 보존함.
 
 - **Grok Build:** `~/.grok/bin`, `~/.grok/downloads`와 PATH에 추가된 `grok`, `agent` 링크. Windows는 번들 MinGit(`%LOCALAPPDATA%\grok\git`)도 삭제함
-- **Droid, Kiro CLI:** 실행 파일만 삭제함. Windows용 Kiro CLI(MSI 설치)는 Windows 설정의 앱 목록에서 삭제해야 함
-- **Goose:** 실행 파일과 `.old` 백업. Windows에서 함께 설치되는 DLL은 공용 디렉터리에 있어 보존함
+- **Droid, Kiro CLI:** 실행 파일만 삭제함. Windows용 Kiro CLI는 사용자 단위 MSI(`%LOCALAPPDATA%\Kiro-Cli`, 사용자 PATH 등록)로 설치되며, 이 폴더가 데이터 디렉터리를 겸하므로 앱에서 삭제하지 않음. Windows 설정의 앱 목록에서 먼저 삭제한 뒤 설정까지 지우려면 앱에서 다시 삭제(Y)를 선택함. 삭제를 누르면 이 절차를 알림과 로그로 안내함
+- **Goose:** 실행 파일과 `.old` 백업. 현재 Windows 설치 파일은 `goose.exe`만 포함함. 이전 설치기(gnu 빌드)가 복사한 MinGW 런타임 DLL은 다른 프로그램과 함께 쓸 수 있어 보존하고, 남아 있으면 삭제 확인 창과 삭제 완료 후 로그에 안내함
 - **Mistral Vibe:** `uv tool uninstall mistral-vibe`
 - **CodeBuddy Code:** 네이티브 설치본은 진입점과 `versions` 디렉터리
 - **MiMo Code:** `~/.mimocode/bin`
