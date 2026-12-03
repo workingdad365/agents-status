@@ -276,12 +276,19 @@ def _openclaw(home: Path, env: Mapping[str, str]) -> str:
     return _provider_of(reference) or "unknown"
 
 
+_HOME_VARIABLES = {
+    "kimi": ("KIMI_CODE_HOME", ".kimi-code"),
+    "qwen": ("QWEN_HOME", ".qwen"),
+    "qoder": ("QODER_CONFIG_DIR", ".qoder"),
+    "grok": ("GROK_HOME", ".grok"),
+    "kiro": ("KIRO_HOME", ".kiro"),
+    "vibe": ("VIBE_HOME", ".vibe"),
+    "codebuddy": ("CODEBUDDY_CONFIG_DIR", ".codebuddy"),
+}
+
+
 def _agent_home(home: Path, env: Mapping[str, str], key: str) -> Path:
-    variable, default = {
-        "kimi": ("KIMI_CODE_HOME", ".kimi-code"),
-        "qwen": ("QWEN_HOME", ".qwen"),
-        "qoder": ("QODER_CONFIG_DIR", ".qoder"),
-    }[key]
+    variable, default = _HOME_VARIABLES[key]
     value = env.get(variable) or str(home / default)
     if value == "~" or value.startswith("~/"):
         return home / value[2:] if value != "~" else home
@@ -342,6 +349,164 @@ def _qoder(home: Path, env: Mapping[str, str]) -> str:
         return "unknown"
 
 
+def _grok(home: Path, env: Mapping[str, str]) -> str:
+    """기본 모델이 사용자 정의 OpenAI 호환 엔드포인트를 쓰면 그 주소를, 아니면 xai를 표시함."""
+    try:
+        config = tomllib.loads(_read(_agent_home(home, env, "grok") / "config.toml"))
+    except tomllib.TOMLDecodeError:
+        return "unknown"
+    models = config.get("models")
+    default = models.get("default") if isinstance(models, dict) else None
+    entries = config.get("model")
+    entry = entries.get(default) if isinstance(entries, dict) and isinstance(default, str) else None
+    base_url = entry.get("base_url") if isinstance(entry, dict) else None
+    if not isinstance(base_url, str) or not base_url:
+        base_url = env.get("GROK_MODELS_BASE_URL", "")
+    return f"openai 호환 ({base_url})" if base_url else "xai"
+
+
+def _droid(home: Path, env: Mapping[str, str]) -> str:
+    """BYOK 모델(custom:)은 customModels의 provider를, 그 외 Factory 제공 모델은 factory를 표시함."""
+    del env
+    text = _read(home / ".factory/settings.json")
+    if not text:
+        return "factory"
+    try:
+        settings = json.loads(text)
+    except json.JSONDecodeError:
+        return "unknown"
+    if not isinstance(settings, dict):
+        return "unknown"
+    # /model이 저장하는 sessionDefaultSettings.model을 우선하고, 문서 예시의 최상위 model도 확인함.
+    defaults = settings.get("sessionDefaultSettings")
+    model = defaults.get("model") if isinstance(defaults, dict) else None
+    if not isinstance(model, str) or not model:
+        model = settings.get("model")
+    if not isinstance(model, str) or not model.startswith("custom:"):
+        return "factory"
+    models = settings.get("customModels")
+    for entry in models if isinstance(models, list) else ():
+        if isinstance(entry, dict) and entry.get("id") == model:
+            provider = entry.get("provider")
+            return provider if isinstance(provider, str) and provider else "custom"
+    return "custom"
+
+
+def _goose_dirs(home: Path, env: Mapping[str, str]) -> tuple[Path, ...]:
+    """Goose 설정, 데이터, 상태 디렉터리(첫 항목이 설정 디렉터리).
+
+    GOOSE_PATH_ROOT(절대 경로)가 우선하며, Windows는 %APPDATA%\\Block\\goose와
+    %LOCALAPPDATA%\\Block\\goose, 그 외(macOS 포함)는 절대 경로인 XDG 변수 또는 XDG 기본 경로를 사용함.
+    """
+    custom = env.get("GOOSE_PATH_ROOT", "")
+    if custom and Path(custom).is_absolute():
+        root = Path(custom)
+        return root / "config", root / "data", root / "state"
+    if sys.platform == "win32":
+        roaming = Path(env.get("APPDATA") or str(home / "AppData/Roaming")) / "Block/goose"
+        local = Path(env.get("LOCALAPPDATA") or str(home / "AppData/Local")) / "Block/goose"
+        return roaming / "config", roaming, local
+
+    def xdg(variable: str, default: str) -> Path:
+        value = env.get(variable, "")
+        return (Path(value) if value and Path(value).is_absolute() else home / default) / "goose"
+
+    return xdg("XDG_CONFIG_HOME", ".config"), xdg("XDG_DATA_HOME", ".local/share"), xdg("XDG_STATE_HOME", ".local/state")
+
+
+def _yaml_value(path: Path, key: str) -> str:
+    """YAML 최상위 스칼라 값. 따옴표와 줄 끝 주석은 제거함."""
+    for line in _read(path).splitlines():
+        match = re.match(rf"^{re.escape(key)}:\s*(.*)$", line)
+        if match:
+            return re.sub(r"\s+#.*$", "", match.group(1)).strip().strip("'\"")
+    return ""
+
+
+def _goose(home: Path, env: Mapping[str, str]) -> str:
+    # 우선순위는 GOOSE_PROVIDER 환경 변수, active_provider, 레거시 최상위 GOOSE_PROVIDER 순임.
+    if provider := env.get("GOOSE_PROVIDER", "").strip():
+        return provider
+    config = _goose_dirs(home, env)[0] / "config.yaml"
+    return _yaml_value(config, "active_provider") or _yaml_value(config, "GOOSE_PROVIDER") or "unknown"
+
+
+def _vibe(home: Path, env: Mapping[str, str]) -> str:
+    """active_model과 이름 또는 별칭이 같은 모델의 provider. 설정에 없는 기본 모델과 카탈로그 모델은 mistral로 표시함."""
+    try:
+        config = tomllib.loads(_read(_agent_home(home, env, "vibe") / "config.toml"))
+    except tomllib.TOMLDecodeError:
+        return "unknown"
+    active = env.get("VIBE_ACTIVE_MODEL") or config.get("active_model")
+    if not isinstance(active, str) or not active:
+        return "mistral"
+    models = config.get("models")
+    # [[models]] 배열과 [models.<별칭>] 테이블 형식을 모두 허용함.
+    entries = (list(models.items()) if isinstance(models, dict)
+               else [(None, item) for item in models] if isinstance(models, list) else [])
+    for alias, entry in entries:
+        if isinstance(entry, dict) and active in (alias, entry.get("alias"), entry.get("name")):
+            provider = entry.get("provider")
+            return provider if isinstance(provider, str) and provider else "mistral"
+    return "mistral"
+
+
+def _codebuddy(home: Path, env: Mapping[str, str]) -> str:
+    """사용자 정의 모델은 models.json의 vendor를, 그 외는 접속 환경(CODEBUDDY_INTERNET_ENVIRONMENT)을 표시함."""
+    root = _agent_home(home, env, "codebuddy")
+    text = _read(root / "settings.json")
+    try:
+        settings = json.loads(text) if text else {}
+    except json.JSONDecodeError:
+        return "unknown"
+    if not isinstance(settings, dict):
+        return "unknown"
+    model = env.get("CODEBUDDY_MODEL") or settings.get("model")
+    if isinstance(model, str) and model:
+        try:
+            custom = json.loads(_read(root / "models.json") or "{}")
+        except json.JSONDecodeError:
+            custom = {}
+        models = custom.get("models") if isinstance(custom, dict) else None
+        for entry in models if isinstance(models, list) else ():
+            if isinstance(entry, dict) and entry.get("id") == model:
+                vendor = entry.get("vendor")
+                if isinstance(vendor, str) and vendor:
+                    return vendor
+    variables = settings.get("env")
+    site = env.get("CODEBUDDY_INTERNET_ENVIRONMENT") or (
+        variables.get("CODEBUDDY_INTERNET_ENVIRONMENT") if isinstance(variables, dict) else None
+    )
+    return f"codebuddy ({site})" if isinstance(site, str) and site else "codebuddy"
+
+
+def _mimo_dirs(home: Path, env: Mapping[str, str]) -> tuple[Path, ...]:
+    """MiMo Code 설정, 데이터, 상태, 캐시 디렉터리(첫 항목이 설정 디렉터리).
+
+    MIMOCODE_HOME(절대 경로)이 우선하며, Windows와 macOS도 XDG 변수 또는 XDG 기본 경로를 사용함.
+    """
+    custom = env.get("MIMOCODE_HOME", "")
+    if custom and Path(custom).is_absolute():
+        return tuple(Path(custom) / name for name in ("config", "data", "state", "cache"))
+    return tuple(
+        Path(env.get(variable) or str(home / default)) / "mimocode"
+        for variable, default in (
+            ("XDG_CONFIG_HOME", ".config"), ("XDG_DATA_HOME", ".local/share"),
+            ("XDG_STATE_HOME", ".local/state"), ("XDG_CACHE_HOME", ".cache"),
+        )
+    )
+
+
+def _mimo(home: Path, env: Mapping[str, str]) -> str:
+    config, _, state, _ = _mimo_dirs(home, env)
+    # 전역 설정은 config.json, mimocode.json, mimocode.jsonc 순으로 병합되어 뒤 파일이 우선함.
+    for filename in ("mimocode.jsonc", "mimocode.json", "config.json"):
+        if provider := _model_provider(_json_string(config / filename, "model")):
+            return provider
+    provider = _json_string(state / "model.json", "providerID")
+    return f"{provider} (최근 사용)" if provider else "unknown"
+
+
 AGENTS: tuple[AgentSpec, ...] = (
     AgentSpec("claude", "Claude", ("claude",), ".claude", _claude, update_args=("update",)),
     AgentSpec("codex", "Codex CLI", ("codex",), ".codex", _codex),
@@ -362,6 +527,13 @@ AGENTS: tuple[AgentSpec, ...] = (
     AgentSpec("kimi", "Kimi Code", ("kimi",), ".kimi-code", _kimi, update_args=("upgrade", "--yes")),
     AgentSpec("qwen", "Qwen Code", ("qwen",), ".qwen", _qwen, update_args=("update",)),
     AgentSpec("qoder", "Qoder CLI", ("qodercli",), ".qoder", _qoder, update_args=("update",)),
+    AgentSpec("grok", "Grok Build", ("grok",), ".grok", _grok, update_args=("update",)),
+    AgentSpec("droid", "Droid", ("droid",), ".factory", _droid, update_args=("update",)),
+    AgentSpec("kiro", "Kiro CLI", ("kiro-cli",), ".kiro", _fixed("kiro"), update_args=("update",)),
+    AgentSpec("goose", "Goose", ("goose",), ".config/goose", _goose, update_args=("update",)),
+    AgentSpec("vibe", "Mistral Vibe", ("vibe",), ".vibe", _vibe),
+    AgentSpec("codebuddy", "CodeBuddy Code", ("codebuddy", "cbc"), ".codebuddy", _codebuddy, update_args=("update",)),
+    AgentSpec("mimo", "MiMo Code", ("mimo",), ".config/mimocode", _mimo, update_args=("upgrade",)),
 )
 
 
@@ -375,8 +547,11 @@ def _scratch_directory() -> tempfile.TemporaryDirectory[str]:
 
 
 def _config_root(spec: AgentSpec, home: Path, env: Mapping[str, str] | None = None) -> Path:
-    if spec.key in ("kimi", "qwen", "qoder"):
+    if spec.key in _HOME_VARIABLES:
         return _agent_home(home, os.environ if env is None else env, spec.key)
+    if spec.key in ("goose", "mimo"):
+        directories = _goose_dirs if spec.key == "goose" else _mimo_dirs
+        return directories(home, os.environ if env is None else env)[0]
     if spec.key == "hermes":
         return _hermes_home(home, env)
     return home / spec.config_root
@@ -441,6 +616,31 @@ def _which(binary: str, path: str | None = None) -> str | None:
     return None
 
 
+def _installer_candidates(key: str, home: Path, env: Mapping[str, str]) -> tuple[Path, ...]:
+    """PATH에서 찾지 못했을 때 확인할 공식 설치기의 기본 실행 파일 위치."""
+    windows = sys.platform == "win32"
+    suffix = ".exe" if windows else ""
+    local = Path(env.get("LOCALAPPDATA", str(home / "AppData/Local")))
+    if key == "grok":
+        return (Path(env.get("GROK_BIN_DIR") or str(home / ".grok/bin")) / f"grok{suffix}",)
+    if key == "droid":
+        return ((home / "bin/droid.exe") if windows else (home / ".local/bin/droid"),)
+    if key == "kiro":
+        return ((local / "Kiro-Cli/kiro-cli.exe") if windows else (home / ".local/bin/kiro-cli"),)
+    if key == "goose":
+        return (Path(env.get("GOOSE_BIN_DIR") or str(home / ".local/bin")) / f"goose{suffix}",)
+    if key == "vibe":
+        # uv tool 실행 파일 위치의 우선순위는 UV_TOOL_BIN_DIR, XDG_BIN_HOME, ~/.local/bin 순임.
+        directory = env.get("UV_TOOL_BIN_DIR") or env.get("XDG_BIN_HOME") or str(home / ".local/bin")
+        return (Path(directory) / f"vibe{suffix}",)
+    if key == "codebuddy":
+        return ((local / "codebuddy/bin/codebuddy.exe") if windows else (home / ".local/bin/codebuddy"),)
+    if key == "mimo":
+        directory = (env.get("MIMOCODE_INSTALL_DIR") if windows else None) or str(home / ".mimocode/bin")
+        return (Path(directory) / f"mimo{suffix}",)
+    return ()
+
+
 def scan_agent(
     spec: AgentSpec,
     *,
@@ -476,6 +676,10 @@ def scan_agent(
                 # 공식 설치기가 PATH 등록에 실패해도 고정 진입점으로 설치를 확인함.
                 candidates += (base / ".qoder/bin/qodercli/qodercli.exe",)
         executable = next((item for item in candidates if item.is_file()
+                           and (sys.platform == "win32" or os.access(item, os.X_OK))), None)
+    if executable is None:
+        # 공식 설치기가 셸 설정이나 사용자 PATH에 등록한 설치 위치는 새 터미널을 열기 전에도 직접 확인함.
+        executable = next((item for item in _installer_candidates(spec.key, base, environment) if item.is_file()
                            and (sys.platform == "win32" or os.access(item, os.X_OK))), None)
     if executable is None and sys.platform == "win32":
         # 설치 자식 프로세스가 등록한 PATH는 부모 터미널을 통해 재실행해도 오래된 값일 수 있음.
@@ -657,12 +861,16 @@ PACKAGES = {
     "kimi": "@moonshot-ai/kimi-code",
     "qwen": "@qwen-code/qwen-code",
     "qoder": "@qoder-ai/qodercli",
+    "droid": "droid",
+    "codebuddy": "@tencent-ai/codebuddy-code",
+    "mimo": "@mimo-ai/cli",
 }
 
-# npm 패키지 이름이 바뀐 도구는 두 이름 모두 삭제 판별 대상으로 삼음.
+# npm 패키지 이름이 바뀌었거나 같은 패키지의 별칭이 있는 도구는 모든 이름을 삭제 판별 대상으로 삼음.
 _PACKAGE_ALIASES = {
     "opencode": ("opencode-ai",),
     "pi": ("@mariozechner/pi-coding-agent",),
+    "droid": ("@factory/cli",),
 }
 
 
@@ -675,6 +883,7 @@ def _npm_install_options(package: str) -> tuple[str, ...]:
     if package not in (
         *_package_names("claude"), *_package_names("opencode"),
         *_package_names("pi-bolt"), *_package_names("openclaw"),
+        *_package_names("droid"), *_package_names("mimo"),
     ):
         return ()
     options = (f"--allow-scripts={package}", "--ignore-scripts=false")
@@ -738,7 +947,50 @@ def _codex_packages(home: Path | None = None) -> Path:
     return Path(os.environ.get("CODEX_HOME", str(base / ".codex"))) / "packages"
 
 
-_QWEN_WINDOWS_INSTALLER = "https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.ps1"
+VIBE_PACKAGE = "mistral-vibe"
+
+
+def _uv_tool_receipt(executable: Path, home: Path) -> Path | None:
+    """실행 파일이 uv tool로 설치한 mistral-vibe의 진입점이면 해당 도구 환경의 uv-receipt.toml.
+
+    Unix는 실행 파일 디렉터리에 도구 환경을 가리키는 심볼릭 링크를 두고, Windows는 복사본을 두므로
+    도구 디렉터리(UV_TOOL_DIR, Windows %APPDATA%\\uv\\data\\tools, 그 외 XDG 데이터 경로의 uv/tools)의
+    receipt에 기록된 진입점 경로와 비교함.
+    """
+    resolved = executable.resolve()
+    if resolved.parent.name in ("bin", "Scripts") and resolved.parent.parent.name == VIBE_PACKAGE:
+        receipt = resolved.parent.parent / "uv-receipt.toml"
+        if receipt.is_file():
+            return receipt
+    if custom := os.environ.get("UV_TOOL_DIR"):
+        tools = Path(custom)
+    elif sys.platform == "win32":
+        tools = Path(os.environ.get("APPDATA") or str(home / "AppData/Roaming")) / "uv/data/tools"
+    else:
+        tools = Path(os.environ.get("XDG_DATA_HOME") or str(home / ".local/share")) / "uv/tools"
+    receipt = tools / VIBE_PACKAGE / "uv-receipt.toml"
+    try:
+        tool = tomllib.loads(_read(receipt)).get("tool")
+    except tomllib.TOMLDecodeError:
+        return None
+    entries = tool.get("entrypoints") if isinstance(tool, dict) else None
+    target = os.path.normcase(str(executable.parent.resolve() / executable.name))
+    for entry in entries if isinstance(entries, list) else ():
+        path = entry.get("install-path") if isinstance(entry, dict) else None
+        if isinstance(path, str) and path and os.path.normcase(str(Path(path).parent.resolve() / Path(path).name)) == target:
+            return receipt
+    return None
+
+
+def _uv_tool_command(executable: Path, action: str) -> tuple[UpdateCommand | None, str]:
+    uv = _which("uv") or _tool(executable.parent, "uv")
+    if not uv:
+        return None, "uv tool로 설치된 Mistral Vibe를 관리하려면 uv가 필요합니다."
+    argv = (str(uv), "tool", action, VIBE_PACKAGE)
+    return UpdateCommand(argv, " ".join(argv)), ""
+
+
+_QWEN_WINDOWS_INSTALLER ="https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.ps1"
 
 
 def _qwen_windows_command(script: str) -> tuple[UpdateCommand | None, str]:
@@ -774,14 +1026,27 @@ def _qwen_windows_update(executable: Path, root: Path) -> tuple[UpdateCommand | 
     return _qwen_windows_command(script)
 
 
+_INSTALL_SCRIPTS = {
+    "kimi": ("https://code.kimi.com/kimi-code/install.sh", "https://code.kimi.com/kimi-code/install.ps1"),
+    "qwen": ("https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh",
+             _QWEN_WINDOWS_INSTALLER),
+    "qoder": ("https://qoder.com/install", "https://qoder.com/install.ps1"),
+    "grok": ("https://x.ai/cli/install.sh", "https://x.ai/cli/install.ps1"),
+    "droid": ("https://app.factory.ai/cli", "https://app.factory.ai/cli/windows"),
+    "kiro": ("https://cli.kiro.dev/install", "https://cli.kiro.dev/install.ps1"),
+    # Goose는 Windows용 한 줄 설치 주소가 없어 문서가 안내하는 저장소의 PowerShell 스크립트를 사용함.
+    "goose": ("https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh",
+              "https://raw.githubusercontent.com/aaif-goose/goose/main/download_cli.ps1"),
+    "mimo": ("https://mimo.xiaomi.com/install", "https://mimo.xiaomi.com/install.ps1"),
+}
+# 설치 스크립트를 실행할 셸 명령. Goose는 설치 후 대화형 goose configure를 실행하지 않도록 함.
+_UNIX_INSTALL_SHELLS = {"droid": "sh", "goose": "CONFIGURE=false bash"}
+_WINDOWS_INSTALL_PREFIXES = {"goose": "$env:CONFIGURE = 'false'; "}
+
+
 def install_command(status: AgentStatus) -> tuple[UpdateCommand | None, str]:
-    if status.spec.key in ("kimi", "qwen", "qoder"):
-        unix, windows = {
-            "kimi": ("https://code.kimi.com/kimi-code/install.sh", "https://code.kimi.com/kimi-code/install.ps1"),
-            "qwen": ("https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh",
-                     _QWEN_WINDOWS_INSTALLER),
-            "qoder": ("https://qoder.com/install", "https://qoder.com/install.ps1"),
-        }[status.spec.key]
+    if status.spec.key in _INSTALL_SCRIPTS:
+        unix, windows = _INSTALL_SCRIPTS[status.spec.key]
         if sys.platform == "win32":
             if status.spec.key == "qwen":
                 return _qwen_windows_command(f"& ([scriptblock]::Create((irm {windows})))")
@@ -789,7 +1054,8 @@ def install_command(status: AgentStatus) -> tuple[UpdateCommand | None, str]:
             if not shell:
                 return None, f"{status.spec.name} 설치에는 PowerShell이 필요합니다."
             script = ("$ErrorActionPreference = 'Stop'; $global:LASTEXITCODE = 0; "
-                      f"& ([scriptblock]::Create((irm {windows}))); ")
+                      + _WINDOWS_INSTALL_PREFIXES.get(status.spec.key, "")
+                      + f"& ([scriptblock]::Create((irm {windows}))); ")
             if status.spec.key == "qoder":
                 # 공식 설치기의 2047자 제한으로 누락된 PATH를 .NET API로 보완함.
                 script += (
@@ -815,7 +1081,19 @@ def install_command(status: AgentStatus) -> tuple[UpdateCommand | None, str]:
             return UpdateCommand((shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script), script), ""
         if not _which("curl") or not (bash := _which("bash")):
             return None, f"{status.spec.name} 설치에는 curl과 bash가 필요합니다."
-        script = f"curl -fsSL {unix} | bash"
+        script = f"curl -fsSL {unix} | {_UNIX_INSTALL_SHELLS.get(status.spec.key, 'bash')}"
+        return UpdateCommand((bash, "-o", "pipefail", "-c", script), script), ""
+    if status.spec.key == "vibe":
+        if sys.platform == "win32":
+            # Windows용 공식 설치 스크립트가 없으므로 문서가 안내하는 uv tool 설치를 사용함.
+            if not (uv := _which("uv")):
+                return None, "Mistral Vibe 설치에는 uv가 필요합니다(https://docs.astral.sh/uv/)."
+            argv = (uv, "tool", "install", "--python", "3.14", VIBE_PACKAGE)
+            return UpdateCommand(argv, " ".join(argv)), ""
+        if not _which("curl") or not (bash := _which("bash")):
+            return None, "Mistral Vibe 설치에는 curl과 bash가 필요합니다."
+        # 공식 스크립트는 uv가 없으면 설치한 뒤 uv tool install로 Vibe를 설치함.
+        script = "curl -LsSf https://mistral.ai/vibe/install.sh | bash"
         return UpdateCommand((bash, "-o", "pipefail", "-c", script), script), ""
     if status.spec.key == "antigravity":
         if sys.platform == "win32":
@@ -883,6 +1161,19 @@ def config_paths(spec: AgentSpec, *, home: Path | None = None) -> tuple[Path, ..
     if spec.key in ("opencode", "kilo", "crush"):
         for variable, default in (("XDG_DATA_HOME", ".local/share"), ("XDG_STATE_HOME", ".local/state"), ("XDG_CACHE_HOME", ".cache")):
             paths.append(Path(os.environ.get(variable, str(base / default))) / spec.key)
+    if spec.key in ("goose", "mimo"):
+        paths = list((_goose_dirs if spec.key == "goose" else _mimo_dirs)(base, os.environ))
+    local = Path(os.environ.get("LOCALAPPDATA") or str(base / "AppData/Local"))
+    if spec.key == "kiro":
+        if sys.platform == "win32":
+            paths.append(local / "kiro-cli")
+        elif sys.platform == "darwin":
+            paths.append(base / "Library/Application Support/kiro-cli")
+        else:
+            paths.append(Path(os.environ.get("XDG_DATA_HOME") or str(base / ".local/share")) / "kiro-cli")
+    if spec.key == "codebuddy":
+        paths.append(local / "codebuddy/Data" if sys.platform == "win32"
+                     else Path(os.environ.get("XDG_DATA_HOME") or str(base / ".local/share")) / "codebuddy")
     return tuple(paths)
 
 
@@ -1031,6 +1322,54 @@ def uninstall_plan(status: AgentStatus, *, home: Path | None = None) -> tuple[Un
             if resolved.parent == (install_root / "bin").resolve():
                 return UninstallPlan(paths=(install_root,)), ""
             return UninstallPlan(paths=(executable,)), ""
+    if status.spec.key == "grok" and (root := _grok_install_root(executable, resolved)):
+        # 공식 설치기는 ~/.grok/downloads에 바이너리를 받고 ~/.grok/bin에 grok, agent 링크(Windows는 복사본과
+        # grove 보조 실행 파일)를 두며, PATH에 있는 ~/.local/bin 등에도 링크를 추가함. 설정과 세션은 보존함.
+        folders = dict.fromkeys(
+            folder for folder in (executable.parent, base / ".local/bin")
+            if folder.resolve() != (root / "bin").resolve()
+        )
+        links = tuple(
+            link for folder in folders for name in ("grok", "agent")
+            if (link := folder / name).is_symlink() and link.resolve() == resolved
+        )
+        directories = tuple(path for path in (root / "bin", root / "downloads") if path.is_dir())
+        if sys.platform == "win32":
+            # Windows 설치기가 내려받은 번들 MinGit도 Grok 전용이므로 함께 삭제함.
+            git = Path(os.environ.get("LOCALAPPDATA", str(base / "AppData/Local"))) / "grok/git"
+            directories += (git,) if git.is_dir() else ()
+        return UninstallPlan(paths=(*links, *directories)), ""
+    if status.spec.key == "vibe" and _uv_tool_receipt(executable, base):
+        command, reason = _uv_tool_command(executable, "uninstall")
+        return (UninstallPlan(command), "") if command else (None, reason)
+    if status.spec.key == "kiro" and sys.platform == "win32":
+        return None, "Windows용 Kiro CLI(MSI 설치)는 Windows 설정의 앱 목록에서 삭제해 주세요."
+    if status.spec.key == "codebuddy" and (paths := _codebuddy_native(executable, resolved, base)):
+        return UninstallPlan(paths=paths), ""
+    native = (
+        not executable.is_symlink()
+        and "node_modules" not in resolved.parts
+        and _is_native_binary(resolved, _PE_MAGIC + _UNIX_MAGIC)
+    )
+    installed = {candidate.parent.resolve() for candidate in _installer_candidates(status.spec.key, base, os.environ)}
+    if status.spec.key == "droid" and sys.platform == "win32" and native and location.parent in installed:
+        # Windows 설치기는 %USERPROFILE%\bin에 droid.exe를 두며, 공용 디렉터리이므로 사용자 PATH 항목은 보존함.
+        return UninstallPlan(paths=(executable,)), ""
+    if status.spec.key == "goose" and native and executable.stem.lower() == "goose" and location.parent in installed:
+        # 설치 스크립트와 goose update가 남기는 .old 백업도 삭제함. Windows에서 함께 설치되는 런타임 DLL은
+        # 공용 디렉터리에 있어 Goose 전용인지 판별할 수 없으므로 보존함.
+        backups = tuple(
+            backup for backup in dict.fromkeys((executable.with_name(executable.name + ".old"), executable.with_name("goose.old")))
+            if backup.is_file()
+        )
+        return UninstallPlan(paths=(executable, *backups)), ""
+    if status.spec.key == "mimo" and native and executable.stem.lower() == "mimo":
+        root = base / ".mimocode/bin"
+        if location.parent == root.resolve():
+            # 공식 설치기 전용 디렉터리이므로 디렉터리째 삭제하며, Windows에서는 사용자 PATH 항목도 정리됨.
+            return UninstallPlan(paths=(root,)), ""
+        if location.parent in installed:
+            return UninstallPlan(paths=(executable,)), ""
     if status.spec.key == "pi" and (managed := _pi_managed_install(executable, resolved)):
         # 공식 설치 스크립트의 Uninstall Pi와 같이 진입점 링크·런처·install 루트만 삭제하고, bin에 Pi가
         # 내려받은 fd 등 도구와 설정·세션은 보존함.
@@ -1085,6 +1424,47 @@ def _qwen_standalone(executable: Path) -> Path | None:
             and (root / ("node/node.exe" if target.suffix == ".cmd" else "node/bin/node")).is_file()):
         return root
     return None
+
+
+def _grok_install_root(executable: Path, resolved: Path) -> Path | None:
+    """grok 실행 파일이 속한 공식 설치기의 루트(기본 ~/.grok).
+
+    Unix 설치기는 <루트>/downloads/grok-<플랫폼> 바이너리를 <루트>/bin의 링크로 가리키고, Windows 설치기는
+    <루트>/bin에 grok.exe 복사본을 두고 원본을 <루트>/downloads에 보관함.
+    """
+    if resolved.parent.name == "downloads" and resolved.name.startswith("grok-"):
+        if _is_native_binary(resolved, _PE_MAGIC + _UNIX_MAGIC):
+            return resolved.parent.parent
+    if (
+        executable.parent.name.lower() == "bin"
+        and executable.name.lower() == "grok.exe"
+        and not executable.is_symlink()
+        and (executable.parent.parent / "downloads").is_dir()
+        and _is_native_binary(executable, _PE_MAGIC)
+    ):
+        return executable.parent.parent
+    return None
+
+
+def _codebuddy_native(executable: Path, resolved: Path, home: Path) -> tuple[Path, ...]:
+    """CodeBuddy 네이티브 설치기의 진입점과 버전 디렉터리. 네이티브 설치가 아니면 빈 튜플.
+
+    Unix는 ~/.local/bin/codebuddy(심볼릭 링크, 실패 시 하드 링크나 복사본)가 <XDG 데이터>/codebuddy/versions/
+    <버전>/codebuddy를 가리키고, Windows는 %LOCALAPPDATA%\\codebuddy\\bin과 Data\\versions를 사용함.
+    """
+    if sys.platform == "win32":
+        root = Path(os.environ.get("LOCALAPPDATA") or str(home / "AppData/Local")) / "codebuddy"
+        if (executable.parent.resolve() == (root / "bin").resolve()
+                and executable.name.lower() == "codebuddy.exe" and (root / "Data/versions").is_dir()):
+            return root / "bin", root / "Data/versions"
+        return ()
+    versions = Path(os.environ.get("XDG_DATA_HOME") or str(home / ".local/share")) / "codebuddy/versions"
+    if resolved.name == "codebuddy" and resolved.parent.parent == versions.resolve():
+        return (executable, versions) if executable.is_symlink() else (versions,)
+    if (executable.parent.resolve() == (home / ".local/bin").resolve() and executable.name == "codebuddy"
+            and not executable.is_symlink() and versions.is_dir() and _is_native_binary(executable, _UNIX_MAGIC)):
+        return executable, versions
+    return ()
 
 
 def _pi_managed_install(executable: Path, resolved: Path) -> tuple[Path, Path | None] | None:
@@ -1251,10 +1631,29 @@ def update_command(status: AgentStatus, *, home: Path | None = None) -> tuple[Up
     if not status.executable:
         return None, "실행 파일이 없어 업데이트할 수 없습니다."
     spec = status.spec
-    if spec.key in ("kimi", "qwen", "qoder"):
+    if spec.key in ("kimi", "qwen", "qoder", "droid", "kiro", "goose", "vibe", "codebuddy", "mimo"):
+        # npm/Bun/Homebrew 설치본은 해당 패키지 관리자로 갱신함. Goose 자체 업데이트는 Homebrew 설치본도 덮어씀.
         command = _package_update(status.executable, _package_names(spec.key))
         if command:
+            if command.argv[1] == "install" and (options := _npm_install_options(command.argv[-1].removesuffix("@latest"))):
+                argv = (*command.argv[:-1], *options, command.argv[-1])
+                command = UpdateCommand(argv, " ".join(argv))
             return command, ""
+    if spec.key == "kiro" and sys.platform != "win32":
+        base = Path.home() if home is None else home
+        location = status.executable.parent.resolve() / status.executable.name
+        if (location.parent == (base / ".local/bin").resolve() and not status.executable.is_symlink()
+                and _is_native_binary(status.executable, _UNIX_MAGIC)):
+            # 사용자 설치본은 공식 스크립트를 --force로 다시 실행하여 교체 확인 질문 없이 최신 버전을 설치함.
+            if not _which("curl") or not (bash := _which("bash")):
+                return None, "Kiro CLI 업데이트에는 curl과 bash가 필요합니다."
+            script = f"curl -fsSL {_INSTALL_SCRIPTS['kiro'][0]} | bash -s -- --force"
+            return UpdateCommand((bash, "-o", "pipefail", "-c", script), script), ""
+    if spec.key == "vibe":
+        # 내장 vibe update는 터미널에서 확인을 받아야 하므로 uv tool로 직접 갱신함.
+        if _uv_tool_receipt(status.executable, Path.home() if home is None else home):
+            return _uv_tool_command(status.executable, "upgrade")
+        return None, f"{spec.name} 설치 경로({status.executable.resolve()})에서 지원하는 업데이트 방식(uv tool/Homebrew)을 판별하지 못했습니다."
     if spec.key == "qwen" and sys.platform == "win32":
         if root := _qwen_standalone(status.executable):
             return _qwen_windows_update(status.executable, root)
@@ -1275,6 +1674,9 @@ def update_command(status: AgentStatus, *, home: Path | None = None) -> tuple[Up
             or any((status.executable.parent / "node_modules" / package / "package.json").is_file() for package in names)
         ):
             return None, f"{spec.name} 패키지 설치 경로에서 업데이트에 필요한 npm/Bun을 찾을 수 없습니다."
+    if spec.key == "grok" and "node_modules" in _shim_target(status.executable).parts:
+        # 커뮤니티 grok-cli 등 npm 패키지도 grok 명령을 설치하므로 Grok Build의 자체 업데이트를 실행하지 않음.
+        return None, "npm 패키지로 설치된 grok 명령은 Grok Build가 아니므로 업데이트하지 않습니다."
     if spec.key == "codex" and status.executable.resolve().is_relative_to((_codex_packages(home) / "standalone").resolve()):
         # 공식 설치 스크립트 설치는 codex update가 같은 스크립트를 비대화형으로 다시 실행하여 갱신함.
         argv = (str(status.executable), "update")

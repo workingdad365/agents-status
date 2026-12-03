@@ -10,13 +10,14 @@ import platform
 import re
 import threading
 import time
+import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Mapping, Sequence
 
 from . import __version__
-from .core import PACKAGES, AgentStatus, StatusKind
+from .core import PACKAGES, VIBE_PACKAGE, AgentStatus, StatusKind, _config_root
 from .self_update import _ssl_context
 
 LATEST_TIMEOUT = 10
@@ -30,7 +31,7 @@ _SEMVER = re.compile(
     r"(?<![\w.-])v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)(?![\w+-]|\.\w)"
 )
 _PI_BOLT = re.compile(r"Pi-Bolt\s+v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?![\w+-]|\.\w)")
-_GITHUB_SOURCES = {"hermes": ("NousResearch/hermes-agent", "v")}
+_GITHUB_SOURCES = {"hermes": ("NousResearch/hermes-agent", "v"), "goose": ("aaif-goose/goose", "v")}
 
 
 class LatestError(Exception):
@@ -100,6 +101,21 @@ def release_source(status: AgentStatus, *, home: Path | None = None) -> ReleaseS
     if key == "antigravity":
         target = _agy_platform()
         return ReleaseSource("agy", target) if target else None
+    if key == "grok":
+        # grok update는 config.toml의 [cli] channel(기본 stable) 채널 버전을 설치함.
+        base = Path(os.environ.get("HOME", Path.home())) if home is None else home
+        try:
+            config = tomllib.loads((_config_root(status.spec, base) / "config.toml").read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, tomllib.TOMLDecodeError):
+            config = {}
+        cli = config.get("cli")
+        channel = cli.get("channel") if isinstance(cli, dict) else None
+        return ReleaseSource("grok", channel if channel in ("alpha", "enterprise") else "stable")
+    if key == "kiro":
+        # 공식 설치 스크립트와 같은 stable 채널 매니페스트를 조회함.
+        return ReleaseSource("kiro", "stable")
+    if key == "vibe":
+        return ReleaseSource("pypi", VIBE_PACKAGE)
     if key == "opencode":
         # 1.x는 opencode-ai, 2.x 이상은 @opencode/cli 패키지로 배포됨.
         installed = parse_version(key, status.version)
@@ -126,11 +142,16 @@ def _source_url(source: ReleaseSource) -> str:
         return f"https://api.github.com/repos/{source.name}/releases/latest"
     if source.kind == "agy":
         return f"https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/{source.name}.json"
+    if source.kind == "grok":
+        return f"https://x.ai/cli/{source.name}"
+    if source.kind == "pypi":
+        return f"https://pypi.org/pypi/{urllib.parse.quote(source.name)}/json"
+    if source.kind == "kiro":
+        return f"https://prod.download.cli.kiro.dev/{source.name}/latest/manifest.json"
     raise LatestError(f"지원하지 않는 릴리스 출처: {source.kind}")
 
 
-def _fetch_json(url: str) -> object:
-    accept = "application/vnd.github+json" if url.startswith("https://api.github.com/") else "application/json"
+def _fetch(url: str, accept: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": f"agents-status/{__version__}", "Accept": accept})
     opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=_ssl_context()))
     try:
@@ -140,14 +161,34 @@ def _fetch_json(url: str) -> object:
         raise LatestError(f"{url}: {error}") from error
     if len(body) > MAX_RESPONSE_BYTES:
         raise LatestError(f"{url}: 응답 크기 제한 초과")
+    return body
+
+
+def _fetch_json(url: str) -> object:
+    accept = "application/vnd.github+json" if url.startswith("https://api.github.com/") else "application/json"
+    body = _fetch(url, accept)
     try:
         return json.loads(body)
     except (ValueError, UnicodeError) as error:
         raise LatestError(f"{url}: JSON 형식이 아님") from error
 
 
+def _fetch_text(url: str) -> str:
+    """버전 한 줄만 담은 텍스트 응답(Grok 채널 포인터 등)의 첫 줄."""
+    try:
+        lines = _fetch(url, "text/plain").decode("utf-8").splitlines()
+    except UnicodeError as error:
+        raise LatestError(f"{url}: 텍스트 형식이 아님") from error
+    return lines[0].strip() if lines else ""
+
+
 def fetch_latest(source: ReleaseSource) -> str:
     """출처에서 최신 안정 버전을 조회함. 실패 시 LatestError 발생."""
+    if source.kind == "grok":
+        value = _fetch_text(_source_url(source))
+        if _identifiers(value) is None or value.startswith("v"):
+            raise LatestError(f"{source.name}: 버전 형식 오류 ({value!r})")
+        return value
     data = _fetch_json(_source_url(source))
     if not isinstance(data, dict):
         raise LatestError(f"{source.name}: 응답 형식 오류")
@@ -156,6 +197,9 @@ def fetch_latest(source: ReleaseSource) -> str:
     elif source.kind == "github":
         tag = data.get("tag_name")
         value = tag[len(source.prefix):] if isinstance(tag, str) and tag.startswith(source.prefix) else None
+    elif source.kind == "pypi":
+        info = data.get("info")
+        value = info.get("version") if isinstance(info, dict) else None
     else:
         value = data.get("version")
     if not isinstance(value, str) or _identifiers(value) is None or value.startswith("v"):

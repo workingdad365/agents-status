@@ -41,6 +41,13 @@ DESTINATIONS = {
     "kimi": "AGENTS.md",
     "qwen": "QWEN.md",
     "qoder": "AGENTS.md",
+    "grok": "AGENTS.md",
+    "droid": "AGENTS.md",
+    "kiro": "steering/AGENTS.md",
+    "goose": ".goosehints",
+    "vibe": "AGENTS.md",
+    "codebuddy": "CODEBUDDY.md",
+    "mimo": "AGENTS.md",
 }
 
 
