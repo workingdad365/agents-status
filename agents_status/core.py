@@ -565,16 +565,25 @@ _TERMINAL_ESCAPE = re.compile(
 )
 
 
-def _version(executable: Path, args: Sequence[str], cwd: Path | str | None = None) -> str:
+def _version(executable: Path, args: Sequence[str], cwd: Path | str | None = None, *, private_temp: bool = False) -> str:
+    environment = {**os.environ, "NO_COLOR": "1", "PYTHONIOENCODING": "utf-8"}
+    temporary = tempfile.TemporaryDirectory(prefix="agents-status-", ignore_cleanup_errors=True) if private_temp else None
+    if temporary is not None:
+        # MiMo Code(Bun 단일 실행 파일)는 실행할 때마다 내장 네이티브 라이브러리를 임시 디렉터리에 풀고 지우지
+        # 않으므로, 조회 전용 임시 디렉터리를 지정하고 조회 후 삭제함. Bun은 BUN_TMPDIR, TMPDIR 순으로 사용함.
+        environment.update(TMPDIR=temporary.name, BUN_TMPDIR=temporary.name)
     try:
         result = subprocess.run(
             [str(executable), *args], capture_output=True, text=True,
             encoding="utf-8", errors="replace",
             stdin=subprocess.DEVNULL, timeout=60, check=False, cwd=cwd,
-            env={**os.environ, "NO_COLOR": "1", "PYTHONIOENCODING": "utf-8"},
+            env=environment,
         )
     except (OSError, subprocess.TimeoutExpired):
         return "조회 실패"
+    finally:
+        if temporary is not None:
+            temporary.cleanup()
     if result.returncode:
         return "조회 실패"
     # NO_COLOR를 무시하는 CLI도 있으므로 표시 전에 터미널 제어문자를 제거함.
@@ -716,7 +725,8 @@ def scan_agent(
             if (resolved.name == "pi-bolt.exe" and launcher.is_file()
                     and _json_string(resolved.parent.parent / "package.json", "name") == "pi-bolt"):
                 version_executable = launcher
-        version = _version(version_executable, spec.version_args, base if cwd is None else cwd)
+        options = {"private_temp": True} if spec.key == "mimo" else {}
+        version = _version(version_executable, spec.version_args, base if cwd is None else cwd, **options)
         return AgentStatus(spec, StatusKind.INSTALLED, executable, version, provider)
     if config_root.is_dir():
         return AgentStatus(spec, StatusKind.CONFIG_ONLY, None, "-", provider)

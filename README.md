@@ -195,7 +195,7 @@ Grok Build, Droid, Kiro CLI, Goose, MiMo Code는 공식 설치 스크립트로 �
 | CodeBuddy Code | `codebuddy update` | `CODEBUDDY_CONFIG_DIR` | 사용자 정의 모델은 `models.json`의 `vendor`, 그 외 `codebuddy` 또는 `codebuddy (접속 환경)` |
 | MiMo Code | `mimo upgrade` | `MIMOCODE_HOME`, XDG 경로 | `model`의 제공자 접두사, 없으면 최근 사용 모델 |
 
-npm/Bun/Homebrew 설치가 확인되면 Kimi Code, Qwen Code, Qoder CLI와 같이 해당 패키지 관리자로 갱신하고 삭제함. Goose의 자체 업데이트는 Homebrew 설치본도 덮어쓰므로 Homebrew 설치는 `brew upgrade`를 사용함. Kiro CLI 공식 스크립트는 기존 설치가 있으면 교체 여부를 묻기 때문에 사용자 설치본(`~/.local/bin/kiro-cli`)의 업데이트에는 `--force`를 붙임. Goose 설치 스크립트는 대화형 `goose configure`를 실행하지 않도록 `CONFIGURE=false`로 실행함. Vibe의 `vibe update`는 터미널 확인이 필요하므로 uv로 직접 갱신함.
+npm/Bun/Homebrew 설치가 확인되면 Kimi Code, Qwen Code, Qoder CLI와 같이 해당 패키지 관리자로 갱신하고 삭제함. Goose의 자체 업데이트는 Homebrew 설치본도 덮어쓰므로 Homebrew 설치는 `brew upgrade`를 사용함. Kiro CLI 공식 스크립트는 기존 설치가 있으면 교체 여부를 묻기 때문에 사용자 설치본(`~/.local/bin/kiro-cli`)의 업데이트에는 `--force`를 붙임. Goose 설치 스크립트는 대화형 `goose configure`를 실행하지 않도록 `CONFIGURE=false`로 실행함. Vibe의 `vibe update`는 터미널 확인이 필요하므로 uv로 직접 갱신함. MiMo Code는 실행할 때마다 내장 라이브러리를 임시 디렉터리에 풀고 남기므로, 버전 조회는 전용 임시 디렉터리를 지정해 실행하고 조회 후 삭제함.
 
 새 터미널을 열기 전에도 확인할 수 있도록 PATH에 없으면 공식 설치 위치(`~/.grok/bin`, `~/.local/bin`, `~/.mimocode/bin`, Windows의 `%USERPROFILE%\bin`, `%LOCALAPPDATA%\Kiro-Cli`, `%LOCALAPPDATA%\codebuddy\bin` 등)를 직접 확인함. `grok` 명령이 npm 패키지(커뮤니티 grok-cli 등)이면 Grok Build가 아니므로 업데이트하지 않음.
 

@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from agents_status.core import (
-    AGENTS, AgentStatus, StatusKind, config_paths, install_command, scan_agent, uninstall_plan, update_command,
+    AGENTS, AgentStatus, StatusKind, _version, config_paths, install_command, scan_agent, uninstall_plan, update_command,
 )
 from agents_status.instructions import sync_instructions
 from agents_status.latest import ReleaseSource, fetch_latest, parse_version, release_source
@@ -23,6 +23,7 @@ class AddedAgentTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.home = Path(temporary.name).resolve()
+        self.process_environment = os.environ.copy()
         environment = patch.dict(os.environ, {
             "HOME": str(self.home),
             "APPDATA": str(self.home / "AppData/Roaming"),
@@ -354,6 +355,30 @@ class AddedAgentTests(unittest.TestCase):
                     status = scan_agent(SPECS[key], home=self.home, env={**env, "PATH": ""})
                 self.assertEqual((status.status, status.executable), (StatusKind.INSTALLED, executable))
                 executable.unlink()
+
+    def test_mimo_version_runs_with_private_temp_directory(self):
+        # Bun 실행 파일이 임시 디렉터리에 남기는 라이브러리를 흉내 내고, 조회 후 디렉터리째 삭제되는지 확인함.
+        record = self.home / "temp-path.txt"
+        script = (
+            "import os, sys; d = os.environ.get('BUN_TMPDIR', 'none'); "
+            "d != 'none' and os.environ['TMPDIR'] == d and open(os.path.join(d, '.abc-00000000.so'), 'wb').write(b'x'); "
+            "open(sys.argv[1], 'w', encoding='utf-8').write(d); print('0.1.18')"
+        )
+        with patch.dict(os.environ, self.process_environment):
+            self.assertEqual(_version(Path(sys.executable), ("-c", script, str(record)), private_temp=True), "0.1.18")
+            directory = Path(record.read_text(encoding="utf-8"))
+            self.assertTrue(directory.name.startswith("agents-status-"))
+            self.assertFalse(directory.exists())
+            self.assertEqual(_version(Path(sys.executable), ("-c", script, str(record))), "0.1.18")
+            self.assertEqual(record.read_text(encoding="utf-8"), self.process_environment.get("BUN_TMPDIR", "none"))
+
+    @unittest.skipIf(sys.platform == "win32", "POSIX 실행 권한 검증")
+    def test_only_mimo_version_uses_private_temp_directory(self):
+        for key in ("mimo", "droid"):
+            with self.subTest(key=key), patch("agents_status.core._version", return_value="1.0.0") as probe:
+                executable = self.file(f"bin/{SPECS[key].binaries[0]}")
+                scan_agent(SPECS[key], home=self.home, env={"PATH": str(executable.parent)})
+                self.assertEqual(probe.call_args.kwargs, {"private_temp": True} if key == "mimo" else {})
 
     def test_latest_sources_and_versions(self):
         for key, source, output, version in (
