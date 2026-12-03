@@ -522,7 +522,7 @@ class AgentsStatusApp(App[None]):
         button.label = operation
         button.disabled = disabled or status is None or not self._update_needed(status)
         self.query_one("#update-all", Button).disabled = disabled or not any(
-            item.status == StatusKind.INSTALLED and self._update_needed(item) for item in self.statuses
+            is_outdated(item, self.latest.get(item.spec.key)) is True for item in self.statuses
         )
         self.query_one("#delete", Button).disabled = disabled or status is None or status.status == StatusKind.MISSING
         self.query_one("#sync", Button).disabled = disabled or status is None
@@ -835,7 +835,7 @@ class AgentsStatusApp(App[None]):
         if self.busy:
             return
         statuses = tuple(sorted(self.statuses, key=lambda item: item.spec.name.casefold()))
-        if not any(item.status == StatusKind.INSTALLED and self._update_needed(item) for item in statuses):
+        if not any(is_outdated(item, self.latest.get(item.spec.key)) is True for item in statuses):
             return
         self.busy = True
         self._set_buttons(True)
@@ -852,9 +852,14 @@ class AgentsStatusApp(App[None]):
                     skipped += 1
                     log.write(Text("건너뜀: 설치되지 않은 에이전트"))
                     continue
-                if not self._update_needed(status):
+                outdated = is_outdated(status, self.latest.get(status.spec.key))
+                if outdated is not True:
                     skipped += 1
-                    log.write(Text(f"건너뜀: 최신 버전 사용 중({self.latest[status.spec.key]})"))
+                    reason = (
+                        f"최신 버전 사용 중({self.latest[status.spec.key]})"
+                        if outdated is False else "업데이트 필요 여부를 확인할 수 없음"
+                    )
+                    log.write(Text(f"건너뜀: {reason}"))
                     continue
                 try:
                     command, reason = update_command(status)

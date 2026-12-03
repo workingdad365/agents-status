@@ -148,8 +148,15 @@ class LatestVersionsTests(unittest.TestCase):
 
 class AppLatestTests(unittest.IsolatedAsyncioTestCase):
     async def test_only_outdated_agents_are_updated(self):
-        items = [installed("claude", "2.1.0 (Claude Code)"), installed("codex", "codex-cli 0.172.0"), installed("kimi", "조회 실패")]
-        found = {"claude": "2.1.333", "codex": "0.172.0", "kimi": "2.8.1"}
+        items = [
+            installed("claude", "2.1.0 (Claude Code)"),
+            installed("codex", "codex-cli 0.172.0"),
+            installed("kimi", "조회 실패"),
+            installed("copilot", "2.0.0"),
+            installed("commandcode", "1.0.0"),
+            installed("opencode", "1.0.0"),
+        ]
+        found = {"claude": "2.1.333", "codex": "0.172.0", "kimi": "2.8.1", "copilot": "1.0.0", "commandcode": None}
         calls = []
 
         async def run(command, **kwargs):
@@ -158,7 +165,7 @@ class AppLatestTests(unittest.IsolatedAsyncioTestCase):
 
         with patch("agents_status.app.scan_agents", AsyncMock(return_value=items)), \
                 patch("agents_status.app.latest_versions", return_value=(found, [])), \
-                patch("agents_status.app.update_command", side_effect=lambda status: (UpdateCommand((status.spec.key,), status.spec.key), "")), \
+                patch("agents_status.app.update_command", side_effect=lambda status: (UpdateCommand((status.spec.key,), status.spec.key), "")) as plan, \
                 patch("agents_status.app.run_update", side_effect=run):
             app = AgentsStatusApp()
             async with app.run_test(size=(160, 40)) as pilot:
@@ -177,16 +184,20 @@ class AppLatestTests(unittest.IsolatedAsyncioTestCase):
                 await pilot.click("#update-all")
                 await app.workers.wait_for_complete()
                 await pilot.pause()
-                self.assertEqual(calls, ["claude", "kimi"])
+                self.assertEqual(calls, ["claude"])
+                self.assertEqual([call.args[0].spec.key for call in plan.call_args_list], ["claude"])
                 text = "\n".join(line.text for line in app.query_one(RichLog).lines)
                 self.assertIn("건너뜀: 최신 버전 사용 중(0.172.0)", text)
-                self.assertIn("2개 성공, 0개 실패, 1개 건너뜀", text)
+                self.assertIn("건너뜀: 최신 버전 사용 중(1.0.0)", text)
+                self.assertIn("건너뜀: 업데이트 필요 여부를 확인할 수 없음", text)
+                self.assertIn("1개 성공, 0개 실패, 5개 건너뜀", text)
                 self.assertIn("Claude: 업데이트 후에도 최신 버전(2.1.333)보다 낮음", text)
 
     async def test_lookup_failure_keeps_update_available(self):
         items = [installed("kimi", "2.8.0")]
         with patch("agents_status.app.scan_agents", AsyncMock(return_value=items)), \
-                patch("agents_status.app.latest_versions", return_value=({"kimi": None}, ["registry: timeout"])):
+                patch("agents_status.app.latest_versions", return_value=({"kimi": None}, ["registry: timeout"])), \
+                patch("agents_status.app.run_update") as execute:
             app = AgentsStatusApp()
             async with app.run_test() as pilot:
                 await pilot.pause()
@@ -194,9 +205,33 @@ class AppLatestTests(unittest.IsolatedAsyncioTestCase):
                 table = app.query_one(DataTable)
                 self.assertEqual(table.get_row("kimi")[3], "확인 실패")
                 self.assertFalse(app.query_one("#update", Button).disabled)
-                self.assertFalse(app.query_one("#update-all", Button).disabled)
+                self.assertTrue(app.query_one("#update-all", Button).disabled)
+                app.update_all_pressed()
+                execute.assert_not_called()
                 text = "\n".join(line.text for line in app.query_one(RichLog).lines)
                 self.assertIn("최신 버전 확인 실패 1건: registry: timeout", text)
+
+    async def test_no_confirmed_updates_disables_bulk_action(self):
+        for version, found in [
+            ("1.0.0", {"kimi": "1.0.0"}),
+            ("2.0.0", {"kimi": "1.0.0"}),
+            ("조회 실패", {"kimi": "2.0.0"}),
+            ("1.0.0", {}),
+        ]:
+            with self.subTest(version=version, latest=found), \
+                    patch("agents_status.app.scan_agents", AsyncMock(return_value=[installed("kimi", version)])), \
+                    patch("agents_status.app.latest_versions", return_value=(found, [])), \
+                    patch("agents_status.app.update_command") as plan, \
+                    patch("agents_status.app.run_update") as execute:
+                app = AgentsStatusApp()
+                async with app.run_test() as pilot:
+                    await pilot.pause()
+                    await app.workers.wait_for_complete()
+                    self.assertTrue(app.query_one("#update-all", Button).disabled)
+                    app.update_all_pressed()
+                    await app.workers.wait_for_complete()
+                    plan.assert_not_called()
+                    execute.assert_not_called()
 
     async def test_refresh_forces_new_lookup(self):
         with patch("agents_status.app.scan_agents", AsyncMock(return_value=[installed("kimi", "2.8.1")])), \

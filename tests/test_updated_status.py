@@ -38,17 +38,20 @@ class UpdatedStatusTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(restarted.query_one(DataTable).get_row("claude")[0], "[green]설치됨[/green]")
 
     async def test_bulk_marks_only_observed_version_changes(self):
-        versions = ["1.0", "1.0", "조회 실패", "1.0", "1.0", "1.0"]
+        versions = ["1.0.0", "1.0.0", "조회 실패", "1.0.0", "1.0.0", "1.0.0"]
         items = [AgentStatus(spec, StatusKind.INSTALLED, Path(spec.binaries[0]), version, "-")
                  for spec, version in zip(AGENTS, versions)]
-        after = [replace(item, version=version) for item, version in zip(items, ["2.0", "1.0", "2.0", "조회 실패", "2.0", "2.0"])]
+        after = [replace(item, version=version) for item, version in zip(items, ["2.0.0", "1.0.0", "2.0.0", "조회 실패", "2.0.0", "2.0.0"])]
 
         def command(status):
             if status.spec.key == items[-1].spec.key:
                 return None, "미지원"
             return UpdateCommand(("test",), "test"), ""
 
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=items)) as scan, patch("agents_status.app.update_command", side_effect=command), patch("agents_status.app.run_update", AsyncMock(side_effect=[CommandResult(0, "ok")] * 4 + [CommandResult(1, "failed")])):
+        with patch("agents_status.app.scan_agents", AsyncMock(return_value=items)) as scan, \
+                patch("agents_status.app.latest_versions", return_value=({item.spec.key: "2.0.0" for item in items}, [])), \
+                patch("agents_status.app.update_command", side_effect=command), \
+                patch("agents_status.app.run_update", AsyncMock(side_effect=[CommandResult(0, "ok")] * 3 + [CommandResult(1, "failed")])):
             app = AgentsStatusApp()
             async with app.run_test(size=(120, 35)) as pilot:
                 await pilot.pause()
@@ -58,8 +61,12 @@ class UpdatedStatusTests(unittest.IsolatedAsyncioTestCase):
                 await pilot.pause()
                 self.assertEqual(app._updated_agents, {items[0].spec.key, items[4].spec.key})
                 table = app.query_one(DataTable)
-                for item in items:
-                    self.assertIn("갱신됨" if item.spec.key in app._updated_agents else "설치됨", table.get_row(item.spec.key)[0])
+                for item in after:
+                    expected = (
+                        "갱신됨" if item.spec.key in app._updated_agents
+                        else "업데이트 가능" if item.version == "1.0.0" else "설치됨"
+                    )
+                    self.assertIn(expected, table.get_row(item.spec.key)[0])
 
     async def test_install_and_external_changes_are_not_updates(self):
         missing = AgentStatus(AGENTS[0], StatusKind.MISSING, None, "-", "-")

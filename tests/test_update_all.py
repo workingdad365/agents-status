@@ -11,7 +11,7 @@ from agents_status.core import AGENTS, AgentStatus, CommandResult, StatusKind, U
 
 class UpdateAllTests(unittest.IsolatedAsyncioTestCase):
     async def test_sequential_updates_continue_after_failures_and_skip_missing(self):
-        items = [AgentStatus(spec, StatusKind.INSTALLED, Path(spec.binaries[0]), "1", "-") for spec in AGENTS[:6]]
+        items = [AgentStatus(spec, StatusKind.INSTALLED, Path(spec.binaries[0]), "1.0.0", "-") for spec in AGENTS[:6]]
         items[-1] = AgentStatus(items[-1].spec, StatusKind.MISSING, None, "-", "-")
         started = asyncio.Event()
         release = asyncio.Event()
@@ -32,7 +32,10 @@ class UpdateAllTests(unittest.IsolatedAsyncioTestCase):
                 raise OSError("실행 실패")
             return CommandResult(0, "ok")
 
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=items)) as scan, patch("agents_status.app.update_command", side_effect=command), patch("agents_status.app.run_update", side_effect=run):
+        with patch("agents_status.app.scan_agents", AsyncMock(return_value=items)) as scan, \
+                patch("agents_status.app.latest_versions", return_value=({item.spec.key: "2.0.0" for item in items}, [])), \
+                patch("agents_status.app.update_command", side_effect=command), \
+                patch("agents_status.app.run_update", side_effect=run):
             app = AgentsStatusApp()
             async with app.run_test(size=(160, 40)) as pilot:
                 await pilot.pause()
@@ -56,7 +59,7 @@ class UpdateAllTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("2개 성공, 2개 실패, 2개 건너뜀", text)
 
     async def test_cancel_stops_queue_and_restores_controls(self):
-        items = [AgentStatus(spec, StatusKind.INSTALLED, Path(spec.binaries[0]), "1", "-") for spec in AGENTS[:2]]
+        items = [AgentStatus(spec, StatusKind.INSTALLED, Path(spec.binaries[0]), "1.0.0", "-") for spec in AGENTS[:2]]
         started = asyncio.Event()
         stopped = asyncio.Event()
 
@@ -67,7 +70,10 @@ class UpdateAllTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 stopped.set()
 
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=items)), patch("agents_status.app.update_command", return_value=(UpdateCommand(("test",), "test"), "")), patch("agents_status.app.run_update", side_effect=run) as execute:
+        with patch("agents_status.app.scan_agents", AsyncMock(return_value=items)), \
+                patch("agents_status.app.latest_versions", return_value=({item.spec.key: "2.0.0" for item in items}, [])), \
+                patch("agents_status.app.update_command", return_value=(UpdateCommand(("test",), "test"), "")), \
+                patch("agents_status.app.run_update", side_effect=run) as execute:
             app = AgentsStatusApp()
             async with app.run_test() as pilot:
                 await pilot.pause()
