@@ -21,10 +21,14 @@ class DefaultsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
             results = apply_defaults(statuses(), home=home, env={})
-            self.assertEqual([r.outcome for r in results], ["write"] * 3)
+            self.assertEqual([r.outcome for r in results], ["write"] * 4)
             contents = {r.destination: r.destination.read_bytes() for r in results}
             self.assertEqual(json.loads((home / ".commandcode/config.json").read_text()), {"tasteLearning": False})
             self.assertEqual(json.loads((home / ".config/crush/crush.json").read_text())["options"]["data_directory"], str(home / ".local/share/crush/project-data"))
+            self.assertEqual(
+                (home / ".omp/agent/config.yml").read_text(),
+                "composer:\n  predictions: false\nspelling:\n  autocomplete: off\n",
+            )
             self.assertEqual(json.loads((home / ".config/opencode/cli.json").read_text()), {
                 "$schema": "https://opencode.ai/v2/cli.json", "terminal": {"copy": "select"},
             })
@@ -48,12 +52,19 @@ class DefaultsTests(unittest.TestCase):
             for path, content in paths.items():
                 path.parent.mkdir(parents=True)
                 path.write_text(json.dumps(content))
+            omp_path = home / ".omp/agent/config.yml"
+            omp_path.parent.mkdir(parents=True)
+            omp_path.write_text("modelRoles:\n  default: test\ncomposer:\n  predictions: true\n  other: 1\n")
             results = apply_defaults(statuses(), home=home, env={})
             self.assertEqual(results[0].outcome, "skip")
             self.assertEqual(json.loads((home / ".commandcode/config.json").read_text()), paths[home / ".commandcode/config.json"])
             crush = json.loads((home / ".config/crush/crush.json").read_text())
             self.assertTrue(crush["options"]["debug"])
             self.assertEqual(crush["providers"], {"custom": {}})
+            self.assertEqual(
+                omp_path.read_text(),
+                "modelRoles:\n  default: test\ncomposer:\n  predictions: true\n  other: 1\nspelling:\n  autocomplete: off\n",
+            )
             self.assertEqual(json.loads((home / ".config/opencode/cli.json").read_text())["terminal"], {"copy": "manual", "title": False})
 
     def test_invalid_file_is_preserved_and_other_agents_continue(self):
@@ -66,7 +77,7 @@ class DefaultsTests(unittest.TestCase):
                 results = apply_defaults(statuses(), home=home, env={})
                 self.assertEqual(results[0].outcome, "error")
                 self.assertEqual(path.read_text(), content)
-                self.assertEqual([r.outcome for r in results[1:]], ["write", "write"])
+                self.assertEqual([r.outcome for r in results[1:]], ["write", "write", "write"])
 
     def test_environment_paths(self):
         with tempfile.TemporaryDirectory() as directory:
