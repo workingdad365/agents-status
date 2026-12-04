@@ -92,13 +92,20 @@ class DefaultsTests(unittest.TestCase):
 class DefaultsButtonTests(unittest.IsolatedAsyncioTestCase):
     async def test_button_applies_all_statuses_and_respects_busy(self):
         items = statuses()
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=items)), patch("agents_status.app.apply_defaults", return_value=[]) as apply:
+        with patch("agents_status.app.scan_agents", AsyncMock(return_value=items)), \
+                patch("agents_status.app.latest_versions", return_value=({}, [])), \
+                patch("agents_status.app.apply_defaults", return_value=[]) as apply:
             app = AgentsStatusApp()
             async with app.run_test(size=(120, 30)) as pilot:
+                # pause는 작업 완료를 보장하지 않으므로 초기 조회를 명시적으로 기다림.
+                await app.workers.wait_for_complete()
                 await pilot.pause()
-                app.query_one("#apply-defaults").scroll_visible(animate=False)
+                button = app.query_one("#apply-defaults", Button)
+                self.assertFalse(button.disabled)
+                button.scroll_visible(animate=False)
                 await pilot.pause()
-                await pilot.click("#apply-defaults")
+                self.assertTrue(await pilot.click("#apply-defaults"))
+                await pilot.pause()
                 await app.workers.wait_for_complete()
                 apply.assert_called_once_with(tuple(items))
                 self.assertFalse(app.busy)

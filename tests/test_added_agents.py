@@ -436,19 +436,24 @@ class DeleteGuidanceAppTests(unittest.IsolatedAsyncioTestCase):
     async def run_delete(self, plan, reason="", key="n"):
         status = AgentStatus(SPECS["goose"], StatusKind.INSTALLED, Path("goose.exe"), "1.61.1", "-")
         with patch("agents_status.app.scan_agents", AsyncMock(return_value=[status])), \
+                patch("agents_status.app.latest_versions", return_value=({}, [])), \
                 patch("agents_status.app.uninstall_plan", return_value=(plan, reason)), \
                 patch("agents_status.app.run_uninstall", AsyncMock(return_value=CommandResult(0, "삭제를 완료했습니다."))) as run:
             app = AgentsStatusApp()
             async with app.run_test(size=(120, 40)) as pilot:
+                # 초기 조회가 끝난 뒤 버튼을 조작하고, 종료 전 삭제 후 재조회까지 완료함.
+                await app.workers.wait_for_complete()
                 await pilot.pause()
-                await pilot.click("#delete")
+                self.assertFalse(app.busy)
+                self.assertTrue(await pilot.click("#delete"))
                 await pilot.pause()
                 dialog = "\n".join(str(widget.render()) for widget in app.screen.query("Static")) \
                     if isinstance(app.screen, ConfirmDelete) else None
                 if dialog is not None:
                     await pilot.press(key)
                     await pilot.pause()
-                    await pilot.pause()
+                await app.workers.wait_for_complete()
+                await pilot.pause()
                 log = "\n".join(line.text for line in app.query_one(RichLog).lines)
         return dialog, log, run
 
