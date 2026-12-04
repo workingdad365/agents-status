@@ -10,6 +10,7 @@ import webbrowser
 
 
 RELEASE_PAGES = {
+    "ante": "https://github.com/AntigmaLabs/ante/releases",
     "antigravity": "https://antigravity.google/changelog",
     "claude": "https://github.com/anthropics/claude-code/releases",
     "codebuddy": "https://cnb.cool/codebuddy/codebuddy-code/-/blob/main/CHANGELOG.md",
@@ -21,6 +22,7 @@ RELEASE_PAGES = {
     "goose": "https://github.com/aaif-goose/goose/releases",
     "grok": "https://x.ai/changelog/build",
     "hermes": "https://github.com/NousResearch/hermes-agent/releases",
+    "jcode": "https://github.com/1jehuang/jcode/releases",
     "kilo": "https://github.com/Kilo-Org/kilocode/releases",
     "kimi": "https://github.com/MoonshotAI/kimi-code/releases",
     "kiro": "https://kiro.dev/changelog/cli/",
@@ -30,6 +32,7 @@ RELEASE_PAGES = {
     "opencode": "https://github.com/anomalyco/opencode/releases",
     "pi": "https://github.com/earendil-works/pi/releases",
     "pi-bolt": "https://github.com/opensec-git/Pi-Bolt/releases",
+    "prime-agent": "https://github.com/PrimeIntellect-ai/prime-agent/releases",
     "qoder": "https://docs.qoder.com/release-notes/qoder-cli",
     "qwen": "https://github.com/QwenLM/qwen-code/releases",
     "vibe": "https://github.com/mistralai/mistral-vibe/blob/main/CHANGELOG.md",

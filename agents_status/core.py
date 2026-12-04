@@ -286,13 +286,16 @@ _HOME_VARIABLES = {
     "kiro": ("KIRO_HOME", ".kiro"),
     "vibe": ("VIBE_HOME", ".vibe"),
     "codebuddy": ("CODEBUDDY_CONFIG_DIR", ".codebuddy"),
+    "ante": ("ANTE_HOME", ".ante"),
+    "prime-agent": ("PRIME_AGENT_CODING_AGENT_DIR", ".prime/agent"),
+    "jcode": ("JCODE_HOME", ".jcode"),
 }
 
 
 def _agent_home(home: Path, env: Mapping[str, str], key: str) -> Path:
     variable, default = _HOME_VARIABLES[key]
     value = env.get(variable) or str(home / default)
-    if value == "~" or value.startswith("~/"):
+    if value == "~" or value.startswith(("~/", "~\\")):
         return home / value[2:] if value != "~" else home
     return Path(value)
 
@@ -509,6 +512,138 @@ def _mimo(home: Path, env: Mapping[str, str]) -> str:
     return f"{provider} (최근 사용)" if provider else "unknown"
 
 
+def _ante(home: Path, env: Mapping[str, str]) -> str:
+    root = _agent_home(home, env, "ante")
+    profile = env.get("ANTE_PROFILE", "").strip()
+    settings_path = root / f"{profile}.settings.json" if profile else root / "settings.json"
+    if profile and not settings_path.is_file():
+        settings_path = root / "settings.json"
+    text = _read(settings_path)
+    if text:
+        try:
+            settings = json.loads(text)
+        except json.JSONDecodeError:
+            return "unknown"
+        if not isinstance(settings, dict):
+            return "unknown"
+        provider = settings.get("provider")
+        if isinstance(provider, str) and provider.strip():
+            return provider.strip()
+    credentials: list[str] = []
+    for kind in ("oauth", "secret"):
+        directory = root / "auth/credentials" / kind
+        if directory.is_dir():
+            for entry in sorted(directory.iterdir()):
+                if entry.is_file() and entry.stem and entry.stem not in credentials:
+                    credentials.append(entry.stem)
+    if len(credentials) == 1:
+        return f"{credentials[0]} (인증 기반 추정)"
+    if credentials:
+        return f"자동 선택 (인증 후보: {','.join(credentials)})"
+    return "unknown"
+
+
+def _prime_agent(home: Path, env: Mapping[str, str]) -> str:
+    if provider := env.get("PRIME_AGENT_MODEL_PROVIDER", "").strip():
+        return provider
+    root = _agent_home(home, env, "prime-agent")
+    text = _read(root / "settings.json")
+    if text:
+        try:
+            settings = json.loads(text)
+        except json.JSONDecodeError:
+            return "unknown"
+        if not isinstance(settings, dict):
+            return "unknown"
+        provider = settings.get("defaultProvider")
+        if isinstance(provider, str) and provider.strip():
+            return provider.strip()
+    try:
+        auth = json.loads(_read(root / "auth.json"))
+        keys = [
+            key for key in auth
+            if isinstance(key, str) and key not in ("serper", "eco") and not key.startswith("mcp:")
+        ] if isinstance(auth, dict) else []
+    except json.JSONDecodeError:
+        keys = []
+    if len(keys) == 1:
+        return f"{keys[0]} (인증 기반 추정)"
+    if keys:
+        return f"자동 선택 (인증 후보: {','.join(keys)})"
+    return "unknown"
+
+
+def _jcode_app_config_dir(home: Path, env: Mapping[str, str]) -> Path:
+    if env.get("JCODE_HOME"):
+        return _agent_home(home, env, "jcode") / "config/jcode"
+    if sys.platform == "win32":
+        return Path(env.get("APPDATA") or str(home / "AppData/Roaming")) / "jcode"
+    if sys.platform == "darwin":
+        return home / "Library/Application Support/jcode"
+    xdg = env.get("XDG_CONFIG_HOME", "")
+    base = Path(xdg) if xdg and Path(xdg).is_absolute() else home / ".config"
+    return base / "jcode"
+
+
+def _jcode_builds_dir(home: Path, env: Mapping[str, str]) -> Path:
+    if env.get("JCODE_HOME"):
+        return _agent_home(home, env, "jcode") / "builds"
+    if sys.platform == "win32":
+        return Path(env.get("LOCALAPPDATA") or str(home / "AppData/Local")) / "jcode/builds"
+    return home / ".jcode/builds"
+
+
+def _jcode(home: Path, env: Mapping[str, str]) -> str:
+    if env.get("JCODE_INITIAL_PROVIDER_EXPLICIT") == "1":
+        if active := env.get("JCODE_ACTIVE_PROVIDER", "").strip():
+            return active
+    if provider := env.get("JCODE_PROVIDER", "").strip():
+        if provider.lower() != "auto":
+            return provider
+    root = _agent_home(home, env, "jcode")
+    text = _read(root / "config.toml")
+    config: dict = {}
+    if text:
+        try:
+            loaded = tomllib.loads(text)
+        except tomllib.TOMLDecodeError:
+            return "unknown"
+        if isinstance(loaded, dict):
+            config = loaded
+    section = config.get("provider")
+    if isinstance(section, dict):
+        default_provider = section.get("default_provider")
+        if isinstance(default_provider, str) and default_provider.strip() and default_provider.strip().lower() != "auto":
+            return default_provider.strip()
+    model = env.get("JCODE_MODEL", "").strip()
+    if not model and isinstance(section, dict):
+        raw_model = section.get("default_model")
+        model = raw_model.strip() if isinstance(raw_model, str) else ""
+    if model:
+        prefix, sep, tail = model.partition(":")
+        if sep and prefix.strip() and tail.strip():
+            return prefix.strip()
+    found: list[str] = []
+    for filename, name in (
+        ("auth.json", "claude"),
+        ("openai-auth.json", "openai"),
+        ("antigravity_oauth.json", "antigravity"),
+        ("gemini_oauth.json", "gemini"),
+    ):
+        if (root / filename).is_file() and name not in found:
+            found.append(name)
+    app_config = _jcode_app_config_dir(home, env)
+    if app_config.is_dir():
+        for entry in sorted(app_config.glob("*.env")):
+            if entry.is_file() and entry.stem and entry.stem not in found:
+                found.append(entry.stem)
+    if len(found) == 1:
+        return f"{found[0]} (인증 기반 추정)"
+    if found:
+        return f"자동 선택 (인증 후보: {','.join(found)})"
+    return "unknown"
+
+
 AGENTS: tuple[AgentSpec, ...] = (
     AgentSpec("claude", "Claude", ("claude",), ".claude", _claude, update_args=("update",)),
     AgentSpec("codex", "Codex CLI", ("codex",), ".codex", _codex),
@@ -536,6 +671,9 @@ AGENTS: tuple[AgentSpec, ...] = (
     AgentSpec("vibe", "Mistral Vibe", ("vibe",), ".vibe", _vibe),
     AgentSpec("codebuddy", "CodeBuddy Code", ("codebuddy", "cbc"), ".codebuddy", _codebuddy, update_args=("update",)),
     AgentSpec("mimo", "MiMo Code", ("mimo",), ".config/mimocode", _mimo, update_args=("upgrade",)),
+    AgentSpec("ante", "Ante", ("ante",), ".ante", _ante, update_args=("update",)),
+    AgentSpec("prime-agent", "Prime Agent", ("prime-agent",), ".prime/agent", _prime_agent, update_args=("update",)),
+    AgentSpec("jcode", "jcode", ("jcode",), ".jcode", _jcode, update_args=("update",)),
 )
 
 
@@ -649,6 +787,23 @@ def _installer_candidates(key: str, home: Path, env: Mapping[str, str]) -> tuple
     if key == "mimo":
         directory = (env.get("MIMOCODE_INSTALL_DIR") if windows else None) or str(home / ".mimocode/bin")
         return (Path(directory) / f"mimo{suffix}",)
+    if key == "ante":
+        if windows:
+            return ()
+        return (Path(env.get("ANTE_INSTALL_DIR") or str(home / ".ante/bin")) / "ante",)
+    if key == "prime-agent":
+        prefix = Path(env.get("PRIME_AGENT_RUST_PREFIX") or str(home / ".local"))
+        if windows:
+            return (prefix / "bin/prime-agent.cmd", prefix / "share/prime-agent/prime-agent.exe")
+        return (prefix / "bin/prime-agent",)
+    if key == "jcode":
+        items: list[Path] = []
+        if custom := env.get("JCODE_INSTALL_DIR"):
+            items.append(Path(custom) / f"jcode{suffix}")
+        if env.get("JCODE_HOME"):
+            items.append(_agent_home(home, env, "jcode") / "bin" / f"jcode{suffix}")
+        items.append((local / "jcode/bin/jcode.exe") if windows else (home / ".local/bin/jcode"))
+        return tuple(dict.fromkeys(items))
     return ()
 
 
@@ -1050,13 +1205,23 @@ _INSTALL_SCRIPTS = {
     "goose": ("https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh",
               "https://raw.githubusercontent.com/aaif-goose/goose/main/download_cli.ps1"),
     "mimo": ("https://mimo.xiaomi.com/install", "https://mimo.xiaomi.com/install.ps1"),
+    "prime-agent": ("https://app.primeintellect.ai/prime-agent/install.sh",
+                    "https://app.primeintellect.ai/prime-agent/install.ps1"),
+    "jcode": ("https://jcode.sh/install", "https://jcode.sh/install.ps1"),
 }
 # 설치 스크립트를 실행할 셸 명령. Goose는 설치 후 대화형 goose configure를 실행하지 않도록 함.
-_UNIX_INSTALL_SHELLS = {"droid": "sh", "goose": "CONFIGURE=false bash"}
+_UNIX_INSTALL_SHELLS = {"droid": "sh", "goose": "CONFIGURE=false bash", "prime-agent": "sh"}
 _WINDOWS_INSTALL_PREFIXES = {"goose": "$env:CONFIGURE = 'false'; "}
 
 
 def install_command(status: AgentStatus) -> tuple[UpdateCommand | None, str]:
+    if status.spec.key == "ante":
+        if sys.platform == "win32":
+            return None, "Ante는 Windows 네이티브 설치를 지원하지 않습니다(WSL 사용)."
+        if not _which("curl") or not (bash := _which("bash")):
+            return None, "Ante 설치에는 curl과 bash가 필요합니다."
+        script = "curl -fsSL https://ante.run/install.sh | bash"
+        return UpdateCommand((bash, "-o", "pipefail", "-c", script), script), ""
     if status.spec.key in _INSTALL_SCRIPTS:
         unix, windows = _INSTALL_SCRIPTS[status.spec.key]
         if sys.platform == "win32":
@@ -1186,6 +1351,27 @@ def config_paths(spec: AgentSpec, *, home: Path | None = None) -> tuple[Path, ..
     if spec.key == "codebuddy":
         paths.append(local / "codebuddy/Data" if sys.platform == "win32"
                      else Path(os.environ.get("XDG_DATA_HOME") or str(base / ".local/share")) / "codebuddy")
+    if spec.key == "ante":
+        if sys.platform == "win32":
+            paths.append(local / "ante")
+        elif sys.platform == "darwin":
+            paths.append(base / "Library/Caches/ante")
+        else:
+            xdg_cache = os.environ.get("XDG_CACHE_HOME", "")
+            cache_base = Path(xdg_cache) if xdg_cache and Path(xdg_cache).is_absolute() else base / ".cache"
+            paths.append(cache_base / "ante")
+    if spec.key == "jcode" and not os.environ.get("JCODE_HOME"):
+        if sys.platform == "win32":
+            roaming = Path(os.environ.get("APPDATA") or str(base / "AppData/Roaming"))
+            paths.extend((roaming / "jcode", local / "jcode"))
+        elif sys.platform == "darwin":
+            paths.extend((base / "Library/Application Support/jcode", base / "Library/Caches/jcode"))
+        else:
+            xdg_config = os.environ.get("XDG_CONFIG_HOME", "")
+            xdg_cache = os.environ.get("XDG_CACHE_HOME", "")
+            config_base = Path(xdg_config) if xdg_config and Path(xdg_config).is_absolute() else base / ".config"
+            cache_base = Path(xdg_cache) if xdg_cache and Path(xdg_cache).is_absolute() else base / ".cache"
+            paths.extend((config_base / "jcode", cache_base / "jcode"))
     return tuple(paths)
 
 
@@ -1361,12 +1547,26 @@ def uninstall_plan(status: AgentStatus, *, home: Path | None = None) -> tuple[Un
                       "Kiro CLI를 삭제한 뒤, 설정까지 지우려면 이 앱에서 Kiro CLI를 다시 선택해 삭제(Y)해 주세요.")
     if status.spec.key == "codebuddy" and (paths := _codebuddy_native(executable, resolved, base)):
         return UninstallPlan(paths=paths), ""
+    if status.spec.key == "prime-agent" and (managed := _prime_agent_install(executable)):
+        _, launchers, share_items = managed
+        prepare = UpdateCommand((str(executable), "shutdown", "--force"), "prime-agent shutdown --force")
+        return UninstallPlan(paths=tuple(dict.fromkeys((*launchers, *share_items))), prepare=prepare), ""
+    if status.spec.key == "jcode" and (paths := _jcode_install(executable, resolved, base)):
+        prepare = UpdateCommand((str(executable), "server", "stop", "--force"), "jcode server stop --force")
+        return UninstallPlan(paths=paths, prepare=prepare), ""
     native = (
         not executable.is_symlink()
         and "node_modules" not in resolved.parts
         and _is_native_binary(resolved, _PE_MAGIC + _UNIX_MAGIC)
     )
     installed = {candidate.parent.resolve() for candidate in _installer_candidates(status.spec.key, base, os.environ)}
+    if status.spec.key == "ante" and native and executable.stem.lower() == "ante":
+        dedicated = base / ".ante/bin"
+        if location.parent == dedicated.resolve():
+            # 공식 설치기 전용 디렉터리이므로 디렉터리째 삭제하고 ~/.ante 설정은 보존함.
+            return UninstallPlan(paths=(dedicated,)), ""
+        if location.parent in installed:
+            return UninstallPlan(paths=(executable,)), ""
     if status.spec.key == "droid" and sys.platform == "win32" and native and location.parent in installed:
         # Windows 설치기는 %USERPROFILE%\bin에 droid.exe를 두며, 공용 디렉터리이므로 사용자 PATH 항목은 보존함.
         return UninstallPlan(paths=(executable,)), ""
@@ -1488,6 +1688,82 @@ def _codebuddy_native(executable: Path, resolved: Path, home: Path) -> tuple[Pat
     if (executable.parent.resolve() == (home / ".local/bin").resolve() and executable.name == "codebuddy"
             and not executable.is_symlink() and versions.is_dir() and _is_native_binary(executable, _UNIX_MAGIC)):
         return executable, versions
+    return ()
+
+
+def _prime_agent_install(executable: Path) -> tuple[Path, tuple[Path, ...], tuple[Path, ...]] | None:
+    """Prime Agent 공식 설치기의 prefix, 런처, share 페이로드/롤백 경로. 공식 설치가 아니면 None.
+
+    공식 설치기는 <prefix>/bin에 prime-agent(Windows는 prime-agent.cmd와 prime-agent) 런처 스크립트를,
+    <prefix>/share/prime-agent에 실행 파일과 런타임/스킬/마커를 설치함.
+    """
+    resolved = executable.resolve()
+    prefix: Path | None = None
+    binary_name = "prime-agent.exe" if sys.platform == "win32" else "prime-agent"
+    if (resolved.parent.name == "prime-agent" and resolved.parent.parent.name == "share"
+            and resolved.stem.lower() == "prime-agent"):
+        share_dir = resolved.parent
+        if _is_native_binary(resolved, _PE_MAGIC + _UNIX_MAGIC) or (share_dir / ".prime-agent-install").is_file():
+            prefix = share_dir.parent.parent
+    elif executable.parent.name == "bin" and executable.stem.lower() == "prime-agent":
+        candidate_prefix = executable.parent.parent
+        share_dir = candidate_prefix / "share/prime-agent"
+        binary = share_dir / binary_name
+        text = _read(executable)
+        if (("share/prime-agent/prime-agent" in text or "share\\prime-agent\\prime-agent.exe" in text)
+                and binary.is_file()
+                and (_is_native_binary(binary, _PE_MAGIC + _UNIX_MAGIC) or (share_dir / ".prime-agent-install").is_file())):
+            prefix = candidate_prefix
+    if prefix is None:
+        return None
+    bin_dir = prefix / "bin"
+    launcher_names = ("prime-agent.cmd", "prime-agent") if sys.platform == "win32" else ("prime-agent",)
+    launchers = tuple(
+        item for name in launcher_names
+        if (item := bin_dir / name).is_file() or item.is_symlink()
+    )
+    share_root = prefix / "share"
+    share_items: list[Path] = []
+    for name in (
+        "prime-agent", "prime-agent.old", ".prime-agent-install-generations",
+        ".prime-agent-install.lock", ".prime-agent-install.lock.d", "prime-agent-legacy",
+    ):
+        item = share_root / name
+        if item.exists() or item.is_symlink():
+            share_items.append(item)
+    if share_root.is_dir():
+        for entry in sorted(share_root.glob("prime-agent.old.*")):
+            if entry not in share_items:
+                share_items.append(entry)
+    return prefix, launchers, tuple(share_items)
+
+
+def _jcode_install(executable: Path, resolved: Path, base: Path) -> tuple[Path, ...]:
+    """jcode 공식 설치기의 런처와 builds 디렉터리. 공식 설치가 아니면 빈 튜플."""
+    builds = _jcode_builds_dir(base, os.environ)
+    builds_resolved = builds.resolve()
+    location = executable.parent.resolve() / executable.name
+    if sys.platform == "win32":
+        local = Path(os.environ.get("LOCALAPPDATA") or str(base / "AppData/Local"))
+        default_bin = local / "jcode/bin"
+        if executable.name.lower() == "jcode.exe" and not executable.is_symlink() and _is_native_binary(resolved, _PE_MAGIC):
+            if location.parent == default_bin.resolve():
+                return (default_bin, builds) if builds.is_dir() else (default_bin,)
+            if resolved.is_relative_to(builds_resolved):
+                return (builds,)
+            if builds.is_dir():
+                installed = {candidate.parent.resolve() for candidate in _installer_candidates("jcode", base, os.environ)}
+                if location.parent in installed:
+                    backups = tuple(sorted(
+                        item for item in executable.parent.glob(".jcode-launcher-old-*.exe") if item.is_file()
+                    ))
+                    return (executable, *backups, builds)
+        return ()
+    if builds.is_dir() and resolved.is_relative_to(builds_resolved):
+        return (builds,) if location.is_relative_to(builds_resolved) else (executable, builds)
+    if (executable.name == "jcode" and not _is_native_binary(resolved, _UNIX_MAGIC)
+            and builds.is_dir() and str(builds) in _read(resolved)):
+        return executable, builds
     return ()
 
 
@@ -1655,14 +1931,27 @@ def update_command(status: AgentStatus, *, home: Path | None = None) -> tuple[Up
     if not status.executable:
         return None, "실행 파일이 없어 업데이트할 수 없습니다."
     spec = status.spec
-    if spec.key in ("kimi", "qwen", "qoder", "droid", "kiro", "goose", "vibe", "codebuddy", "mimo"):
-        # npm/Bun/Homebrew 설치본은 해당 패키지 관리자로 갱신함. Goose 자체 업데이트는 Homebrew 설치본도 덮어씀.
+    if spec.key in ("kimi", "qwen", "qoder", "droid", "kiro", "goose", "vibe", "codebuddy", "mimo", "ante", "prime-agent", "jcode"):
+        # npm/Bun/Homebrew 설치본은 해당 패키지 관리자로 갱신함. Goose/jcode 자체 업데이트는 Homebrew 설치본을 덮어쓰거나 중복 설치함.
         command = _package_update(status.executable, _package_names(spec.key))
         if command:
             if command.argv[1] == "install" and (options := _npm_install_options(command.argv[-1].removesuffix("@latest"))):
                 argv = (*command.argv[:-1], *options, command.argv[-1])
                 command = UpdateCommand(argv, " ".join(argv))
             return command, ""
+    if spec.key == "prime-agent" and sys.platform == "win32" and (managed := _prime_agent_install(status.executable)):
+        # Windows에서 prime-agent update는 하드코딩된 Git Bash를 요구하므로 공식 PowerShell 설치기로 기존 prefix를 갱신함.
+        shell = _which("pwsh") or _which("powershell")
+        if not shell:
+            return None, "Prime Agent 업데이트에는 PowerShell이 필요합니다."
+        prefix = str(managed[0]).replace("'", "''")
+        script = (
+            "$ErrorActionPreference = 'Stop'; $global:LASTEXITCODE = 0; "
+            f"$env:PRIME_AGENT_RUST_PREFIX = '{prefix}'; "
+            f"& ([scriptblock]::Create((irm {_INSTALL_SCRIPTS['prime-agent'][1]}))); "
+            "exit $LASTEXITCODE"
+        )
+        return UpdateCommand((shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script), script), ""
     if spec.key == "kiro" and sys.platform != "win32":
         base = Path.home() if home is None else home
         location = status.executable.parent.resolve() / status.executable.name

@@ -31,7 +31,13 @@ _SEMVER = re.compile(
     r"(?<![\w.-])v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)(?![\w+-]|\.\w)"
 )
 _PI_BOLT = re.compile(r"Pi-Bolt\s+v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?![\w+-]|\.\w)")
-_GITHUB_SOURCES = {"hermes": ("NousResearch/hermes-agent", "v"), "goose": ("aaif-goose/goose", "v")}
+_GITHUB_SOURCES = {
+    "hermes": ("NousResearch/hermes-agent", "v"),
+    "goose": ("aaif-goose/goose", "v"),
+    "ante": ("AntigmaLabs/ante", "v"),
+    "prime-agent": ("PrimeIntellect-ai/prime-agent", "v"),
+    "jcode": ("1jehuang/jcode", "v"),
+}
 
 
 class LatestError(Exception):

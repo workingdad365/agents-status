@@ -48,6 +48,9 @@ DESTINATIONS = {
     "vibe": "AGENTS.md",
     "codebuddy": "CODEBUDDY.md",
     "mimo": "AGENTS.md",
+    "ante": "AGENTS.md",
+    "prime-agent": "AGENTS.md",
+    "jcode": "prompt-overlay.md",
 }
 
 
