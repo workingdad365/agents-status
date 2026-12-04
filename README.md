@@ -116,6 +116,8 @@ Claude, Codex CLI, Command Code, Copilot CLI, OpenCode, Kilo, OMP, Pi, Pi-Bolt, 
 
 Command Code의 패키지 설치본은 기존 npm/Bun/Homebrew로 업데이트하여 CLI가 실행되지 않는 상태에서도 재설치 가능함. npm은 기존 설치 경로를 유지함.
 
+OpenClaw의 npm 설치본은 기존 npm과 전역 설치 경로를 유지한 채 `openclaw@latest`로 갱신함. 자체 updater가 상위 nvm Git 저장소를 OpenClaw 소스로 오인하는 문제를 피하며, npm을 찾지 못하면 자체 업데이트로 대체하지 않음. Git/Bun/Homebrew 설치본은 기존 `openclaw update --yes`를 유지함. npm 갱신은 Gateway 중지/재시작이나 `doctor`를 실행하지 않으므로 실행 중인 Gateway는 별도로 안전하게 중지하고 갱신 후 다시 시작해야 함.
+
 **Pi와 Pi-Bolt는 설정·인증·세션·글로벌 지침을 공유함. 어느 쪽에서든 설정 삭제를 선택하면 양쪽에 영향을 줌.**
 
 전체 업데이트는 `업데이트 가능`으로 확인된 에이전트만 클릭 즉시 순차 실행함. 미설치, 최신 버전 사용 중, 버전 비교 불가 또는 업데이트 미지원 에이전트는 명령을 실행하지 않고 건너뜀. 대상이 없으면 버튼을 비활성화함. 개별 실패가 발생해도 다음 에이전트를 계속 처리하며, 완료 후 성공, 실패, 건너뜀 개수와 최신 상태를 표시함. 실행 중에는 다른 작업 버튼을 비활성화하며, 종료 확인 시 현재 업데이트와 남은 작업을 중단함.

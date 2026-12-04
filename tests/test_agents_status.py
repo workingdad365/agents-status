@@ -391,7 +391,7 @@ class UpdateTests(unittest.TestCase):
     def test_npm_update_recovers_placeholder_with_original_manager(self):
         for key, package in (
             ("claude", "@anthropic-ai/claude-code"), ("opencode", "@opencode/cli"),
-            ("opencode", "opencode-ai"), ("pi-bolt", "pi-bolt"),
+            ("opencode", "opencode-ai"), ("pi-bolt", "pi-bolt"), ("openclaw", "openclaw"),
         ):
             with self.subTest(package=package), tempfile.TemporaryDirectory() as directory:
                 prefix = Path(directory).resolve()
@@ -432,7 +432,7 @@ class UpdateTests(unittest.TestCase):
         for key, package in (
             ("claude", "@anthropic-ai/claude-code"), ("opencode", "@opencode/cli"),
             ("opencode", "opencode-ai"), ("pi-bolt", "pi-bolt"), ("codex", "@openai/codex"),
-            ("commandcode", "command-code"),
+            ("commandcode", "command-code"), ("openclaw", "openclaw"),
         ):
             with self.subTest(package=package), tempfile.TemporaryDirectory() as directory:
                 prefix = Path(directory).resolve()
@@ -459,8 +459,47 @@ class UpdateTests(unittest.TestCase):
                 self.assertIsNone(command)
                 self.assertIn("npm/Bun", reason)
 
+    def test_openclaw_nvm_install_uses_npm_and_git_checkout_keeps_self_update(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory).resolve()
+            (home / ".nvm/.git").mkdir(parents=True)
+            prefix = home / ".nvm/versions/node/v26.12.1"
+            root = prefix / "lib/node_modules/openclaw"
+            root.mkdir(parents=True)
+            (root / "package.json").write_text('{"name":"openclaw"}')
+            target = root / "openclaw.mjs"
+            target.touch()
+            (prefix / "bin").mkdir()
+            npm = prefix / "bin/npm"
+            npm.touch()
+            executable = prefix / "bin/openclaw"
+            symlink_or_skip(executable, target)
+            status = AgentStatus(SPECS["openclaw"], StatusKind.INSTALLED, executable, "2026.12.1", "unknown")
+            with patch("agents_status.core._which", return_value="/different/bin/npm"):
+                command, reason = update_command(status, home=home)
+            self.assertEqual(reason, "")
+            self.assertEqual(command.argv, (
+                str(npm), "install", "--global", "--prefix", str(prefix),
+                "--allow-scripts=openclaw", "--ignore-scripts=false", "openclaw@latest",
+            ))
+            self.assertEqual(command.display, " ".join(command.argv))
+
+            checkout = home / "src/openclaw"
+            (checkout / ".git").mkdir(parents=True)
+            (checkout / "package.json").write_text('{"name":"openclaw"}')
+            source = checkout / "openclaw.mjs"
+            source.touch()
+            launcher = home / ".local/bin/openclaw"
+            launcher.parent.mkdir(parents=True)
+            symlink_or_skip(launcher, source)
+            status = AgentStatus(SPECS["openclaw"], StatusKind.INSTALLED, launcher, "2026.12.1", "unknown")
+            command, reason = update_command(status, home=home)
+            self.assertEqual(reason, "")
+            self.assertEqual(command.argv, (str(launcher), "update", "--yes"))
+
     def test_bun_and_brew_keep_self_update(self):
-        for key, package in (("claude", "@anthropic-ai/claude-code"), ("opencode", "@opencode/cli")):
+        for key, package in (("claude", "@anthropic-ai/claude-code"), ("opencode", "@opencode/cli"),
+                             ("openclaw", "openclaw")):
             for manager in ("bun", "brew"):
                 with self.subTest(agent=key, manager=manager), tempfile.TemporaryDirectory() as directory:
                     prefix = Path(directory).resolve()

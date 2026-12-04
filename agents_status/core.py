@@ -1972,7 +1972,8 @@ def update_command(status: AgentStatus, *, home: Path | None = None) -> tuple[Up
             return _qwen_windows_update(status.executable, root)
         executable = str(status.executable).replace("'", "''")
         return _qwen_windows_command(f"& '{executable}' update")
-    if spec.key in ("claude", "commandcode", "opencode", "pi-bolt"):
+    if spec.key in ("claude", "commandcode", "opencode", "pi-bolt", "openclaw"):
+        # OpenClaw 자체 updater는 nvm의 상위 Git 저장소를 소스 설치로 오인하므로 npm 설치본은 npm으로 갱신함.
         names = _package_names(spec.key)
         command = _package_update(status.executable, names)
         # Command Code는 의존성 로딩 오류로 자체 update도 실패할 수 있으므로 기존 패키지 관리자로 갱신함.
