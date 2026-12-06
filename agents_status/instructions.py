@@ -51,6 +51,7 @@ DESTINATIONS = {
     "ante": "AGENTS.md",
     "prime-agent": "AGENTS.md",
     "jcode": "prompt-overlay.md",
+    "cline": "rules/AGENTS.md",
 }
 
 

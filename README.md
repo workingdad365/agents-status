@@ -110,7 +110,7 @@ Linux 배포본은 GLIBC 2.28 기반 manylinux 컨테이너에서 생성하고, 
 
 ## 지원 에이전트
 
-Claude, Codex CLI, Command Code, Copilot CLI, OpenCode, Kilo, OMP, Pi, Pi-Bolt, Antigravity, Crush, Hermes, OpenClaw, Kimi Code, Qwen Code, Qoder CLI, Grok Build, Droid, Kiro CLI, Goose, Mistral Vibe, CodeBuddy Code, MiMo Code, Ante, Prime Agent, jcode 지원.
+Claude, Codex CLI, Command Code, Copilot CLI, OpenCode, Kilo, OMP, Pi, Pi-Bolt, Antigravity, Crush, Hermes, OpenClaw, Kimi Code, Qwen Code, Qoder CLI, Grok Build, Droid, Kiro CLI, Goose, Mistral Vibe, CodeBuddy Code, MiMo Code, Ante, Prime Agent, jcode, Cline CLI 지원.
 
 에이전트별 공식 설치·업데이트 명령 또는 기존 패키지 관리자를 사용함. 설치 방식을 판별할 수 없으면 자동 변경 대신 사유를 표시함. 에이전트에 따라 npm 등 별도의 실행·설치 도구가 필요할 수 있음.
 
@@ -183,12 +183,13 @@ agents-status --instructions C:\path\to\GLOBAL_INSTRUCTIONS.md
 | Ante | `~/.ante/AGENTS.md` | 덮어쓰기 |
 | Prime Agent | `~/.prime/agent/AGENTS.md` | 덮어쓰기 |
 | jcode | `~/.jcode/prompt-overlay.md` | 덮어쓰기 |
+| Cline CLI | `~/.cline/rules/AGENTS.md` | 덮어쓰기 |
 
 Hermes는 `HERMES_HOME`을 우선하며 Windows 기본 경로는 `%LOCALAPPDATA%\hermes`. Crush는 `CRUSH_GLOBAL_CONFIG`·`CRUSH_GLOBAL_DATA`와 XDG 경로 설정을 반영함.
 
 Kimi Code·Qwen Code·Qoder CLI는 공식 설치 스크립트를 사용하며 각각 `kimi upgrade --yes`, `qwen update`, `qodercli update`로 갱신함. npm/Bun/Homebrew 설치가 확인되면 해당 패키지 관리자로 갱신·삭제함. 설정과 지침 경로는 각각 `KIMI_CODE_HOME`, `QWEN_HOME`, `QODER_CONFIG_DIR`을 반영함. Qoder의 프로바이더는 `settings.json`의 `model.name`에서 제공자 접두사를 읽으며, 기본 서비스 모델은 `qoder`로 표시함.
 
-Grok Build, Droid, Kiro CLI, Goose, MiMo Code, Prime Agent, jcode는 공식 설치 스크립트로 설치하고, Ante는 Linux/macOS(Windows는 WSL)에서 공식 설치 스크립트로 설치함. CodeBuddy Code는 공식 안내에 따라 npm 패키지로 설치함. Mistral Vibe는 Linux/macOS에서 공식 설치 스크립트를, Windows에서는 `uv tool install --python 3.14 mistral-vibe`를 사용함.
+Grok Build, Droid, Kiro CLI, Goose, MiMo Code, Prime Agent, jcode는 공식 설치 스크립트로 설치하고, Ante는 Linux/macOS(Windows는 WSL)에서 공식 설치 스크립트로 설치함. CodeBuddy Code와 Cline CLI는 공식 안내에 따라 npm 패키지로 설치함. Mistral Vibe는 Linux/macOS에서 공식 설치 스크립트를, Windows에서는 `uv tool install --python 3.14 mistral-vibe`를 사용함.
 
 | 에이전트 | 업데이트 | 설정/지침 경로 변경 | 프로바이더 표시 |
 |---|---|---|---|
@@ -202,8 +203,9 @@ Grok Build, Droid, Kiro CLI, Goose, MiMo Code, Prime Agent, jcode는 공식 설�
 | Ante | `ante update` | `ANTE_HOME`, `ANTE_PROFILE` | `settings.json`(또는 프로필)의 `provider`, 없으면 저장된 자격 증명 기반 추정 |
 | Prime Agent | Unix는 `prime-agent update`, Windows 공식 설치본은 공식 PowerShell 스크립트 재실행 | `PRIME_AGENT_CODING_AGENT_DIR` | `PRIME_AGENT_MODEL_PROVIDER`, `settings.json`의 `defaultProvider`, `auth.json` 순 |
 | jcode | `jcode update` | `JCODE_HOME` | `JCODE_PROVIDER`, `config.toml`의 `default_provider`, `default_model` 접두사, 저장된 인증 파일 순 |
+| Cline CLI | 기존 npm/Bun/Homebrew로 갱신, 판별 불가 시 `cline update` | `CLINE_DIR`, `CLINE_DATA_DIR` | `data/settings/providers.json`의 `lastUsedProvider`, 없으면 설정된 프로바이더 기반 추정 |
 
-npm/Bun/Homebrew 설치가 확인되면 Kimi Code, Qwen Code, Qoder CLI와 같이 해당 패키지 관리자로 갱신하고 삭제함. Goose와 jcode의 자체 업데이트는 Homebrew 설치본을 덮어쓰거나 중복 설치하므로 Homebrew 설치는 `brew upgrade`를 사용함. Prime Agent의 Windows 자체 업데이트는 고정 경로의 Git Bash를 요구하므로 Windows 공식 설치본은 기존 `PRIME_AGENT_RUST_PREFIX`를 유지한 채 공식 PowerShell 스크립트를 재실행함. Kiro CLI 공식 스크립트는 기존 설치가 있으면 교체 여부를 묻기 때문에 사용자 설치본(`~/.local/bin/kiro-cli`)의 업데이트에는 `--force`를 붙임. Goose 설치 스크립트는 대화형 `goose configure`를 실행하지 않도록 `CONFIGURE=false`로 실행함. Vibe의 `vibe update`는 터미널 확인이 필요하므로 uv로 직접 갱신함. MiMo Code는 실행할 때마다 내장 라이브러리를 임시 디렉터리에 풀고 남기므로, 버전 조회는 전용 임시 디렉터리를 지정해 실행하고 조회 후 삭제함.
+npm/Bun/Homebrew 설치가 확인되면 Kimi Code, Qwen Code, Qoder CLI와 같이 해당 패키지 관리자로 갱신하고 삭제함. Goose와 jcode의 자체 업데이트는 Homebrew 설치본을 덮어쓰거나 중복 설치하므로 Homebrew 설치는 `brew upgrade`를 사용함. Prime Agent의 Windows 자체 업데이트는 고정 경로의 Git Bash를 요구하므로 Windows 공식 설치본은 기존 `PRIME_AGENT_RUST_PREFIX`를 유지한 채 공식 PowerShell 스크립트를 재실행함. Kiro CLI 공식 스크립트는 기존 설치가 있으면 교체 여부를 묻기 때문에 사용자 설치본(`~/.local/bin/kiro-cli`)의 업데이트에는 `--force`를 붙임. Goose 설치 스크립트는 대화형 `goose configure`를 실행하지 않도록 `CONFIGURE=false`로 실행함. Vibe의 `vibe update`는 터미널 확인이 필요하므로 uv로 직접 갱신함. Cline CLI의 자체 업데이트는 실패하면 실행 파일이 사라질 수 있어 패키지 설치본은 기존 패키지 관리자와 설치 경로로 직접 갱신함. 플랫폼별 실행 파일을 optional 의존성과 postinstall 스크립트로 받으므로 npm 갱신에는 `--include=optional`과 스크립트 허용 옵션을 붙임. Cline 설정 디렉터리(`~/.cline`)는 Cline IDE 확장 등 다른 Cline 앱과 공유하므로 설정 삭제 시 함께 영향을 받음. MiMo Code는 실행할 때마다 내장 라이브러리를 임시 디렉터리에 풀고 남기므로, 버전 조회는 전용 임시 디렉터리를 지정해 실행하고 조회 후 삭제함.
 
 새 터미널을 열기 전에도 확인할 수 있도록 PATH에 없으면 공식 설치 위치(`~/.grok/bin`, `~/.local/bin`, `~/.mimocode/bin`, `~/.ante/bin`, Windows의 `%USERPROFILE%\bin`, `%LOCALAPPDATA%\Kiro-Cli`, `%LOCALAPPDATA%\codebuddy\bin`, `%LOCALAPPDATA%\jcode\bin` 등)를 직접 확인함. `grok` 명령이 npm 패키지(커뮤니티 grok-cli 등)이면 Grok Build가 아니므로 업데이트하지 않음.
 
@@ -218,6 +220,7 @@ npm/Bun/Homebrew 설치가 확인되면 Kimi Code, Qwen Code, Qoder CLI와 같�
 - **Ante:** 기본 설치 경로인 `~/.ante/bin`(커스텀 설치 경로는 실행 파일만 삭제)
 - **Prime Agent:** 삭제 전 `prime-agent shutdown --force`로 데몬을 중지한 뒤 `<prefix>/bin/prime-agent`(Windows는 `.cmd` 포함) 런처와 `<prefix>/share/prime-agent` 및 롤백/락 파일 삭제. `~/.prime/agent` 외의 `~/.prime/config.json`은 보존함
 - **jcode:** 삭제 전 `jcode server stop --force`로 백그라운드 서버를 중지한 뒤 런처(`~/.local/bin/jcode`, Windows는 `%LOCALAPPDATA%\jcode\bin`)와 `builds` 디렉터리 삭제
+- **Cline CLI:** 삭제 전 `cline hub stop`으로 hub 데몬을 중지한 뒤 패키지 관리자로 삭제
 
 Windows에서 Qwen Code의 공식 설치 / 자체 업데이트 명령은 Windows PowerShell 5.1로 실행하고, 자식 프로세스의 `PSModulePath`를 해당 셸의 기본 모듈 경로로 제한함. PowerShell 7용 압축 모듈이 상속되어 발생하는 `ExtractToDirectory` 오류를 방지함. standalone 설치의 업데이트는 npm 레지스트리에서 최신 버전을 조회한 뒤 공식 설치기에 버전과 기존 설치 경로를 전달함. 자체 updater의 종료 후 교체 대기를 피하며 설정과 사용자 PATH를 보존함.
 

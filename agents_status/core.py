@@ -289,6 +289,7 @@ _HOME_VARIABLES = {
     "ante": ("ANTE_HOME", ".ante"),
     "prime-agent": ("PRIME_AGENT_CODING_AGENT_DIR", ".prime/agent"),
     "jcode": ("JCODE_HOME", ".jcode"),
+    "cline": ("CLINE_DIR", ".cline"),
 }
 
 
@@ -644,6 +645,37 @@ def _jcode(home: Path, env: Mapping[str, str]) -> str:
     return "unknown"
 
 
+def _cline_data_dir(home: Path, env: Mapping[str, str]) -> Path:
+    value = env.get("CLINE_DATA_DIR", "")
+    if not value:
+        return _agent_home(home, env, "cline") / "data"
+    if value == "~" or value.startswith(("~/", "~\\")):
+        return home / value[2:] if value != "~" else home
+    return Path(value)
+
+
+def _cline(home: Path, env: Mapping[str, str]) -> str:
+    text = _read(_cline_data_dir(home, env) / "settings/providers.json")
+    if not text:
+        return "unknown"
+    try:
+        settings = json.loads(text)
+    except json.JSONDecodeError:
+        return "unknown"
+    if not isinstance(settings, dict):
+        return "unknown"
+    provider = settings.get("lastUsedProvider")
+    if isinstance(provider, str) and provider.strip():
+        return provider.strip()
+    providers = settings.get("providers")
+    keys = [key for key in providers if isinstance(key, str) and key] if isinstance(providers, dict) else []
+    if len(keys) == 1:
+        return f"{keys[0]} (인증 기반 추정)"
+    if keys:
+        return f"자동 선택 (인증 후보: {','.join(keys)})"
+    return "unknown"
+
+
 AGENTS: tuple[AgentSpec, ...] = (
     AgentSpec("claude", "Claude", ("claude",), ".claude", _claude, update_args=("update",)),
     AgentSpec("codex", "Codex CLI", ("codex",), ".codex", _codex),
@@ -674,6 +706,7 @@ AGENTS: tuple[AgentSpec, ...] = (
     AgentSpec("ante", "Ante", ("ante",), ".ante", _ante, update_args=("update",)),
     AgentSpec("prime-agent", "Prime Agent", ("prime-agent",), ".prime/agent", _prime_agent, update_args=("update",)),
     AgentSpec("jcode", "jcode", ("jcode",), ".jcode", _jcode, update_args=("update",)),
+    AgentSpec("cline", "Cline CLI", ("cline",), ".cline", _cline, update_args=("update",)),
 )
 
 
@@ -1031,6 +1064,7 @@ PACKAGES = {
     "droid": "droid",
     "codebuddy": "@tencent-ai/codebuddy-code",
     "mimo": "@mimo-ai/cli",
+    "cline": "cline",
 }
 
 # npm 패키지 이름이 바뀌었거나 같은 패키지의 별칭이 있는 도구는 모든 이름을 삭제 판별 대상으로 삼음.
@@ -1050,11 +1084,12 @@ def _npm_install_options(package: str) -> tuple[str, ...]:
     if package not in (
         *_package_names("claude"), *_package_names("opencode"),
         *_package_names("pi-bolt"), *_package_names("openclaw"),
-        *_package_names("droid"), *_package_names("mimo"),
+        *_package_names("droid"), *_package_names("mimo"), *_package_names("cline"),
     ):
         return ()
     options = (f"--allow-scripts={package}", "--ignore-scripts=false")
-    return (*options, "--include=optional") if package == PACKAGES["claude"] else options
+    # Claude, Cline은 플랫폼별 실행 파일을 optional 의존성으로 배포함.
+    return (*options, "--include=optional") if package in (PACKAGES["claude"], PACKAGES["cline"]) else options
 
 
 def _winget_package_directory(resolved: Path, packages: Path) -> str:
@@ -1348,6 +1383,8 @@ def config_paths(spec: AgentSpec, *, home: Path | None = None) -> tuple[Path, ..
             paths.append(base / "Library/Application Support/kiro-cli")
         else:
             paths.append(Path(os.environ.get("XDG_DATA_HOME") or str(base / ".local/share")) / "kiro-cli")
+    if spec.key == "cline" and os.environ.get("CLINE_DATA_DIR"):
+        paths.append(_cline_data_dir(base, os.environ))
     if spec.key == "codebuddy":
         paths.append(local / "codebuddy/Data" if sys.platform == "win32"
                      else Path(os.environ.get("XDG_DATA_HOME") or str(base / ".local/share")) / "codebuddy")
@@ -1396,7 +1433,11 @@ def uninstall_plan(status: AgentStatus, *, home: Path | None = None) -> tuple[Un
     command = _package_update(executable, names, uninstall=True)
     shims = _bun_shims(executable)
     if command:
-        return UninstallPlan(command, paths=shims), ""
+        prepare = None
+        if status.spec.key == "cline":
+            # 패키지의 실행 파일로 동작하는 hub 데몬을 먼저 종료함. Windows에서는 실행 중인 파일이 잠겨 삭제가 실패함.
+            prepare = UpdateCommand((str(executable), "hub", "stop"), "cline hub stop")
+        return UninstallPlan(command, paths=shims, prepare=prepare), ""
     if shims and (package := _bun_shim_package(executable)) and package[0] in names:
         # 패키지는 이미 지워지고 shim만 남은 경우(bun remove --global 이후).
         return UninstallPlan(paths=shims), ""
@@ -1972,12 +2013,13 @@ def update_command(status: AgentStatus, *, home: Path | None = None) -> tuple[Up
             return _qwen_windows_update(status.executable, root)
         executable = str(status.executable).replace("'", "''")
         return _qwen_windows_command(f"& '{executable}' update")
-    if spec.key in ("claude", "commandcode", "opencode", "pi-bolt", "openclaw"):
+    if spec.key in ("claude", "commandcode", "opencode", "pi-bolt", "openclaw", "cline"):
         # OpenClaw 자체 updater는 nvm의 상위 Git 저장소를 소스 설치로 오인하므로 npm 설치본은 npm으로 갱신함.
         names = _package_names(spec.key)
         command = _package_update(status.executable, names)
         # Command Code는 의존성 로딩 오류로 자체 update도 실패할 수 있으므로 기존 패키지 관리자로 갱신함.
-        if command and (spec.key in ("commandcode", "pi-bolt") or command.argv[1] == "install"):
+        # Cline 자체 update는 실패 시 실행 파일이 사라질 수 있으므로 설치한 패키지 관리자로 직접 갱신함.
+        if command and (spec.key in ("commandcode", "pi-bolt", "cline") or command.argv[1] == "install"):
             if command.argv[1] == "install":
                 package = command.argv[-1].removesuffix("@latest")
                 argv = (*command.argv[:-1], *_npm_install_options(package), command.argv[-1])

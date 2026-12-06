@@ -13,6 +13,7 @@ RELEASE_PAGES = {
     "ante": "https://github.com/AntigmaLabs/ante/releases",
     "antigravity": "https://antigravity.google/changelog",
     "claude": "https://github.com/anthropics/claude-code/releases",
+    "cline": "https://github.com/cline/cline/blob/main/apps/cli/CHANGELOG.md",
     "codebuddy": "https://cnb.cool/codebuddy/codebuddy-code/-/blob/main/CHANGELOG.md",
     "codex": "https://github.com/openai/codex/releases",
     "commandcode": "https://commandcode.ai/changelog",
