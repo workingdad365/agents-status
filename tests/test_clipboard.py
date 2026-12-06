@@ -10,9 +10,11 @@ from agents_status.app import AgentsStatusApp, SelectableRichLog
 
 class ClipboardTests(unittest.IsolatedAsyncioTestCase):
     async def test_macos_native_copy_reports_success_only_after_pbcopy_succeeds(self):
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])):
+        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.app.latest_versions", return_value=({}, [])):
             app = AgentsStatusApp()
             async with app.run_test() as pilot:
+                # 초기 조회가 로그에 쓰는 완료 메시지가 테스트 중인 로그 내용을 바꾸지 않도록 먼저 기다림.
+                await app.workers.wait_for_complete()
                 await pilot.pause()
                 log = app.query_one(SelectableRichLog)
                 log.clear()
@@ -29,9 +31,11 @@ class ClipboardTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(notify.call_args.kwargs.get("severity"), "error" if error else None)
 
     async def test_drag_scrolls_beyond_viewport_in_both_directions_and_stops(self):
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.app.sys.platform", "linux"):
+        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.app.latest_versions", return_value=({}, [])), patch("agents_status.app.sys.platform", "linux"):
             app = AgentsStatusApp()
             async with app.run_test(size=(80, 30)) as pilot:
+                # 초기 조회가 로그에 쓰는 완료 메시지가 테스트 중인 로그 내용을 바꾸지 않도록 먼저 기다림.
+                await app.workers.wait_for_complete()
                 await pilot.pause()
                 log = app.query_one(SelectableRichLog)
                 log.clear()
@@ -60,9 +64,11 @@ class ClipboardTests(unittest.IsolatedAsyncioTestCase):
                         self.assertIsNone(app.mouse_captured)
 
     async def test_drag_scrolls_horizontally_and_copies_original_text(self):
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.app.sys.platform", "linux"):
+        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.app.latest_versions", return_value=({}, [])), patch("agents_status.app.sys.platform", "linux"):
             app = AgentsStatusApp()
             async with app.run_test(size=(80, 30)) as pilot:
+                # 초기 조회가 로그에 쓰는 완료 메시지가 테스트 중인 로그 내용을 바꾸지 않도록 먼저 기다림.
+                await app.workers.wait_for_complete()
                 await pilot.pause()
                 log = app.query_one(SelectableRichLog)
                 for word, cell_width in (("0123456789", 1), ("가나다라마바사아자차", 2)):
@@ -101,9 +107,11 @@ class ClipboardTests(unittest.IsolatedAsyncioTestCase):
                             self.assertIsNone(app.mouse_captured)
 
     async def test_drag_scrolls_both_axes_at_corners_and_stops_at_limits(self):
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.app.sys.platform", "linux"):
+        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.app.latest_versions", return_value=({}, [])), patch("agents_status.app.sys.platform", "linux"):
             app = AgentsStatusApp()
             async with app.run_test(size=(80, 30)) as pilot:
+                # 초기 조회가 로그에 쓰는 완료 메시지가 테스트 중인 로그 내용을 바꾸지 않도록 먼저 기다림.
+                await app.workers.wait_for_complete()
                 await pilot.pause()
                 log = app.query_one(SelectableRichLog)
                 log.clear()
