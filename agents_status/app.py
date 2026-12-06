@@ -434,6 +434,9 @@ class AgentsStatusApp(App[None]):
         log = self.query_one("#log", RichLog)
         try:
             self.statuses = await scan_agents()
+            # 조회 중 앱이 종료되면 위젯이 이미 제거되었으므로 화면 갱신을 중단함.
+            if not self.is_running:
+                return
             attempted = set(self._update_versions)
             for status in self.statuses:
                 previous = self._update_versions.get(status.spec.key)
@@ -449,6 +452,8 @@ class AgentsStatusApp(App[None]):
                 self.latest, errors = await asyncio.to_thread(latest_versions, tuple(self.statuses), refresh=refresh_latest)
             finally:
                 self._checking_latest = False
+            if not self.is_running:
+                return
             self._render_table()
             if errors:
                 log.write(Text(f"최신 버전 확인 실패 {len(errors)}건: {errors[0]}"))
@@ -461,7 +466,8 @@ class AgentsStatusApp(App[None]):
             log.write("[green]상태 조회를 완료했습니다.[/green]")
         finally:
             self.busy = False
-            self._set_buttons(False)
+            if self.is_running:
+                self._set_buttons(False)
 
     def _render_table(self) -> None:
         table = self.query_one(DataTable)
@@ -542,6 +548,8 @@ class AgentsStatusApp(App[None]):
         status.update("앱 새 버전 확인 중…")
         try:
             self.available_release = await asyncio.to_thread(check_for_update)
+            if not self.is_running:
+                return
             if self.available_release is not None:
                 status.update(f"새 버전 {self.available_release.version} 사용 가능")
                 self.query_one("#self-update", Button).label = "앱 업데이트"
@@ -550,11 +558,14 @@ class AgentsStatusApp(App[None]):
                 status.update(f"현재 버전 {__version__}")
                 self.query_one("#self-update", Button).label = "앱 업데이트 확인"
         except (UpdateError, OSError, ValueError) as error:
+            if not self.is_running:
+                return
             status.update("앱 업데이트 확인 불가 · 현재 기능은 계속 사용할 수 있습니다.")
             self.query_one("#log", RichLog).write(Text(f"앱 업데이트 확인 실패: {error}"))
         finally:
             self._checking_release = False
-            self.query_one("#self-update", Button).disabled = self.busy
+            if self.is_running:
+                self.query_one("#self-update", Button).disabled = self.busy
 
     @on(Button.Pressed, "#self-update")
     def app_update_pressed(self) -> None:

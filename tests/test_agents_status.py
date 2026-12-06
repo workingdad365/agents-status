@@ -686,6 +686,31 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(header.size.height, 1)
                 self.assertEqual(app.query_one("#summary").region.y, summary_y)
 
+    async def test_latest_lookup_finishing_after_exit_does_not_touch_widgets(self):
+        # 최신 버전 조회 스레드가 앱 종료 중(위젯 제거 후)에 끝나도 worker 오류가 발생하지 않아야 함.
+        status = AgentStatus(SPECS["pi"], StatusKind.INSTALLED, Path("/bin/pi"), "1", "-")
+        started, release = asyncio.Event(), asyncio.Event()
+        loop = asyncio.get_running_loop()
+
+        def lookup(statuses, refresh=False):
+            loop.call_soon_threadsafe(started.set)
+            asyncio.run_coroutine_threadsafe(release.wait(), loop).result(timeout=10)
+            return {}, []
+
+        class ClosingApp(AgentsStatusApp):
+            async def _close_all(self):
+                await super()._close_all()
+                release.set()
+                await asyncio.sleep(0.05)
+
+        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[status])), \
+                patch("agents_status.app.latest_versions", lookup):
+            app = ClosingApp()
+            # run_test 종료는 worker를 취소하지 않고 위젯부터 제거하므로 조회 worker가 종료 중에 재개됨.
+            async with app.run_test() as pilot:
+                await asyncio.wait_for(started.wait(), timeout=10)
+                await pilot.pause()
+
     async def test_selection_changes_install_label_and_command(self):
         statuses = [AgentStatus(SPECS[key], kind, executable, "-", "-") for key, kind, executable in (
             ("pi", StatusKind.INSTALLED, Path("/bin/pi")),
