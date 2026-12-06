@@ -306,10 +306,20 @@ Run in Windows PowerShell 5.1 or PowerShell 7.
 .\release.ps1
 ```
 
-Both scripts take no arguments and automatically:
+Without an argument, the patch version is bumped. To raise the minor or major version, pass the version to release; only `x.y.z` versions higher than the current one are accepted.
+
+```bash
+./release.sh 1.1.0
+```
+
+```powershell
+.\release.ps1 1.1.0
+```
+
+Both scripts automatically:
 
 1. Check the login, the release token registration and the remote branch state.
-2. Bump the patch version: `1.0.14` → `1.0.15`. You never type version or tag numbers.
+2. Decide the version: the given version, or the next patch version (`1.0.14` → `1.0.15`) when omitted. You never type tag numbers.
 3. Refresh the lock file, run all tests and check the CLI version and startup.
 4. Commit the version change and create a tag for the same version.
 5. Push `main` and the tag atomically.

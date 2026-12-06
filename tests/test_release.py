@@ -134,9 +134,26 @@ else:
         self.assertEqual(self.remote_head(), self.initial)
         self.assertEqual(self.git("rev-parse", "HEAD").stdout.strip(), self.initial)
 
-    def test_argument_or_non_main_branch_does_not_publish(self):
-        result = self.run_release("1.2.3")
-        self.assertNotEqual(result.returncode, 0)
+    def test_explicit_version_publishes_that_version(self):
+        result = self.run_release("1.1.0")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.version.read_text(), '__version__ = "1.1.0"\n')
+        self.assertEqual(self.remote_head(), self.git("rev-parse", "v1.1.0^{}").stdout.strip())
+        self.assertEqual(self.git("--git-dir", str(self.remote), "cat-file", "-t", "v1.1.0").stdout.strip(), "tag")
+        self.assertEqual(self.git("status", "--porcelain").stdout, "")
+
+    def test_invalid_explicit_version_does_not_publish(self):
+        for arguments in (("1.0.14",), ("1.0.13",), ("0.9.99",), ("1.1",), ("v1.1.0",), ("1.01.0",), ("1.1.0-rc1",), ("1.1.0", "1.2.0")):
+            with self.subTest(arguments=arguments):
+                result = self.run_release(*arguments)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(self.version.read_text(), '__version__ = "1.0.14"\n')
+                self.assertEqual((self.repo / "uv.lock").read_text(), "initial lock\n")
+                self.assertEqual(self.git("status", "--porcelain").stdout, "")
+                self.assertEqual(self.git("tag", "--list").stdout, "")
+                self.assertEqual(self.remote_head(), self.initial)
+
+    def test_non_main_branch_does_not_publish(self):
         self.git("checkout", "-b", "feature")
         result = self.run_release()
         self.assertNotEqual(result.returncode, 0)

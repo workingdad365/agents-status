@@ -20,7 +20,7 @@ $Success = $false
 $ExitCode = 1
 Push-Location -LiteralPath $PSScriptRoot
 try {
-    if ($args.Count -ne 0) { throw '인자 없이 .\release.ps1 실행. 패치 버전은 자동 증가함.' }
+    if ($args.Count -gt 1) { throw '인자는 버전 하나만 허용. 생략하면 패치 버전 자동 증가. 예: .\release.ps1 1.1.0' }
     foreach ($Tool in @('git', 'gh', 'uv')) {
         if (-not (Get-Command $Tool -CommandType Application -ErrorAction SilentlyContinue)) {
             throw "$Tool 설치 필요"
@@ -50,7 +50,17 @@ try {
     $VersionMatches = $Pattern.Matches($Source)
     if ($VersionMatches.Count -ne 1) { throw '안정 버전 정의를 정확히 하나 찾을 수 없음' }
     $Groups = $VersionMatches[0].Groups
-    $Version = '{0}.{1}.{2}' -f [int]$Groups[1].Value, [int]$Groups[2].Value, (1 + [int]$Groups[3].Value)
+    $Current = '{0}.{1}.{2}' -f [int]$Groups[1].Value, [int]$Groups[2].Value, [int]$Groups[3].Value
+    # 인자로 지정한 버전은 현재보다 높은 x.y.z만 허용하고, 생략하면 패치 버전을 1 올림.
+    if ($args.Count -eq 1) {
+        $Version = [string]$args[0]
+        if ($Version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+            throw "버전은 x.y.z 형식이어야 함: $Version"
+        }
+        if ([version]$Version -le [version]$Current) { throw "현재 버전 ${Current}보다 높은 버전 필요: $Version" }
+    } else {
+        $Version = '{0}.{1}.{2}' -f [int]$Groups[1].Value, [int]$Groups[2].Value, (1 + [int]$Groups[3].Value)
+    }
     $Tag = "v$Version"
     if (Invoke-ReleaseCommand git @('tag', '--list', $Tag)) {
         throw "로컬 태그 $Tag 이미 존재. 기존 배포 상태 확인 필요"

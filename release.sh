@@ -7,7 +7,7 @@ SOURCE_REPO=workingdad365/agentup
 RELEASE_REPO=workingdad365/agentup-releases
 
 fail() { printf '배포 중단: %s\n' "$*" >&2; exit 1; }
-[[ $# -eq 0 ]] || fail '인자 없이 ./release.sh 실행. 패치 버전은 자동 증가함.'
+[[ $# -le 1 ]] || fail '인자는 버전 하나만 허용. 생략하면 패치 버전 자동 증가. 예: ./release.sh 1.1.0'
 for tool in git gh uv; do
     command -v "$tool" >/dev/null || fail "$tool 설치 필요"
 done
@@ -20,7 +20,28 @@ git fetch --no-tags origin main
 git merge-base --is-ancestor FETCH_HEAD HEAD || fail '원격 main 변경을 먼저 반영해야 함'
 
 uv sync --locked
-VERSION=$(uv run --no-sync python -c 'import re; from agentup import __version__; assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", __version__), "안정 버전 형식 필요"; major, minor, patch = map(int, __version__.split(".")); print(f"{major}.{minor}.{patch + 1}")')
+# 인자로 지정한 버전은 현재보다 높은 x.y.z만 허용하고, 생략하면 패치 버전을 1 올림.
+VERSION=$(uv run --no-sync python - "${1:-}" <<'PY'
+import re
+import sys
+
+from agentup import __version__
+
+pattern = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+if not re.fullmatch(pattern, __version__):
+    raise SystemExit("안정 버전 형식 필요")
+current = tuple(map(int, __version__.split(".")))
+requested = sys.argv[1]
+if not requested:
+    print(f"{current[0]}.{current[1]}.{current[2] + 1}")
+elif not re.fullmatch(pattern, requested):
+    raise SystemExit(f"버전은 x.y.z 형식이어야 함: {requested}")
+elif tuple(map(int, requested.split("."))) <= current:
+    raise SystemExit(f"현재 버전 {__version__}보다 높은 버전 필요: {requested}")
+else:
+    print(requested)
+PY
+) || fail '배포 버전 확인 실패'
 TAG="v$VERSION"
 if git show-ref --verify --quiet "refs/tags/$TAG"; then
     fail "로컬 태그 $TAG 이미 존재. 기존 배포 상태 확인 필요"
