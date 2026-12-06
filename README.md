@@ -1,10 +1,12 @@
 # agentup
 
-AI 코딩 에이전트의 설치 상태·버전·LLM 프로바이더를 확인하고, 설치·업데이트·삭제와 글로벌 지침 동기화를 수행하는 터미널 앱.
+**English** | [한국어](README.ko.md)
 
-## 설치
+A terminal app that shows the install status, version and LLM provider of AI coding agents, and installs, updates and deletes them and syncs global instructions to them.
 
-Git·Python·uv 없이 설치 가능. 아래 명령은 버전 지정 없이 **최신 안정 버전**을 설치함.
+## Installation
+
+No Git, Python or uv is required. The commands below install the **latest stable version** without specifying a version.
 
 ### Linux / WSL2 / macOS
 
@@ -20,7 +22,7 @@ sh install-agentup.sh &&
 
 #### PowerShell 7.x
 
-`&&`로 앞 단계가 성공했을 때만 다음 명령 실행.
+`&&` runs the next command only when the previous step succeeds.
 
 ```powershell
 Invoke-WebRequest -UseBasicParsing -ErrorAction Stop `
@@ -32,7 +34,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-agentup.ps1 &&
 
 #### Windows PowerShell 5.1
 
-`&&`를 지원하지 않으므로 스크립트 블록과 종료 코드 검사로 실패 시 중단.
+`&&` is not supported, so a script block and an exit code check stop on failure.
 
 ```powershell
 & {
@@ -40,109 +42,128 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-agentup.ps1 &&
       https://github.com/workingdad365/agentup-releases/releases/latest/download/install.ps1 `
       -OutFile install-agentup.ps1
     powershell -NoProfile -ExecutionPolicy Bypass -File .\install-agentup.ps1
-    if ($LASTEXITCODE -ne 0) { throw '설치 실패로 실행 중단' }
+    if ($LASTEXITCODE -ne 0) { throw 'Installation failed; stopping' }
     & "$env:LOCALAPPDATA\agentup\bin\agentup.cmd"
 }
 ```
 
-설치 후 새 터미널에서는 `agentup`로 실행 가능. PATH 자동 등록을 원하지 않으면 `--no-path` / `-NoPath` 사용. fish 등 bash·zsh 이외의 셸에서는 `~/.local/bin`을 PATH에 직접 추가함.
+After installation, run `agentup` in a new terminal. To skip automatic PATH registration, use `--no-path` / `-NoPath`. For shells other than bash and zsh, such as fish, add `~/.local/bin` to PATH yourself.
 
-기존 uv 설치를 확인하면 새 패키지 검증 후 자동으로 `uv tool uninstall agentup`를 실행하고 릴리스 설치를 계속함. 전환 실패 시 기존 uv 환경과 실행기를 복구함. uv 소유로 확인되지 않은 실행기는 자동 삭제하지 않음.
+If an existing uv install is found, the installer runs `uv tool uninstall agentup` after verifying the new package and continues with the release install. If the switch fails, the previous uv environment and launcher are restored. Launchers not verified as owned by uv are never deleted automatically.
 
-| 환경 | 요구 사항 |
+| Environment | Requirements |
 |---|---|
-| Linux / WSL2 | x86_64·ARM64: glibc 2.28 이상(Rocky Linux 8·9 포함) |
-| macOS | Intel 또는 Apple Silicon |
-| Windows | x64, PowerShell 5.1 이상. ARM64는 x64 에뮬레이션 사용 |
-| Linux / macOS 설치 도구 | curl, unzip/zipinfo, sha256sum 또는 shasum |
+| Linux / WSL2 | x86_64, ARM64: glibc 2.28 or later (including Rocky Linux 8, 9) |
+| macOS | Intel or Apple Silicon |
+| Windows | x64, PowerShell 5.1 or later. ARM64 uses x64 emulation |
+| Linux / macOS install tools | curl, unzip/zipinfo, sha256sum or shasum |
 
-실행 패키지는 [공개 릴리스](https://github.com/workingdad365/agentup-releases/releases)에서 다운로드 가능. 소스 저장소는 비공개이며, GitHub의 자동 생성 `Source code` 압축 파일에는 앱 소스가 포함되지 않음. OS 코드 서명·공증은 제공하지 않으므로 보안 정책에 따라 실행 허용이 필요할 수 있음.
+Packages are available from the [public releases](https://github.com/workingdad365/agentup-releases/releases). The source repository is private, and the `Source code` archives that GitHub generates automatically do not contain the app source. OS code signing and notarization are not provided, so your security policy may require allowing the app to run.
 
-Linux 배포본은 GLIBC 2.28 기반 manylinux 컨테이너에서 생성하고, Rocky Linux 8·9에서 ZIP 추출 후 `--version`·`--self-check` 실행을 검증함. 기존 Ubuntu 기반 배포본의 `GLIBC_2.35`·`GLIBC_2.38` 오류는 호환 빌드가 반영된 릴리스 설치가 필요함.
+Linux packages are built in a GLIBC 2.28 based manylinux container, and `--version` and `--self-check` are verified on Rocky Linux 8 and 9 after extracting the ZIP. `GLIBC_2.35` / `GLIBC_2.38` errors from older Ubuntu based packages require installing a release that includes the compatible build.
 
-## 조작
+### Migrating from agents-status
 
-| 키 / 버튼 | 기능 |
+This app was previously named `agents-status`. `agents-status` 1.0.63 and earlier cannot reach agentup through the in-app update, so run the install command above once.
+
+- The previous managed install (Linux `~/.local/share/agents-status`, macOS `~/Library/Application Support/agents-status`, Windows `%LOCALAPPDATA%\agents-status`, and their launchers) is removed only after the new install succeeds. If the previous app is in the middle of an update, it is kept and a notice is shown.
+- On Linux and macOS, the `# agents-status PATH` block in your shell profiles is reused by renaming it to `# agentup PATH`. On Windows, the previous `bin` entry is removed from the user PATH.
+- On first launch, the previous settings directory (`agents-status`) is copied to the new settings directory (`agentup`), so global instructions you edited are kept. The previous directory is not deleted.
+- An `agents-status` command installed in another way, such as with uv, is not deleted; only its location is reported.
+
+## Controls
+
+| Key / Button | Action |
 |---|---|
-| `↑` / `↓` | 에이전트 선택 |
-| 에이전트 행 더블클릭 | 해당 에이전트의 GitHub 릴리스 또는 공식 변경 내역 페이지 열기 |
-| `U` / 설치·업데이트 | 선택한 에이전트 설치 또는 업데이트. 최신 버전이 확인된 에이전트는 비활성화 |
-| 전체 업데이트 | 업데이트 가능한 에이전트를 목록 순서대로 업데이트 |
-| 삭제 | 프로그램 삭제 및 설정 보존 여부 선택 |
-| 지침 동기화 | 선택한 에이전트에 글로벌 지침 반영 |
-| 지침 편집 | 글로벌 지침 원본을 외부 편집기로 열기 |
-| 전체 동기화 | 지원하는 모든 에이전트에 글로벌 지침 반영 |
-| 동기화 시 배포 지침으로 편집본 덮어쓰기 | 체크 시 배포 지침으로 사용자 편집본을 갱신한 뒤 동기화 |
-| 기본 설정 적용 | 설치된 Command Code·Crush·OpenCode에 누락된 기본 설정 추가 |
-| 앱 업데이트 확인 / 앱 업데이트 | agentup 자체 업데이트 확인 및 설치 |
-| `R` | 설치 상태와 버전 새로고침. 최신 버전도 캐시 없이 다시 조회 |
-| 마우스 드래그 / `Ctrl+C` | 하단 로그 선택 및 복사 |
-| `Q` | 종료. 작업 중에는 중단 여부 확인 |
+| `↑` / `↓` | Select an agent |
+| `L` / 한국어 | Switch the display language. The choice is kept for the next launch |
+| Double-click an agent row | Open the agent's GitHub releases or official changelog page |
+| `U` / Install, Update | Install or update the selected agent. Disabled for agents confirmed to be up to date |
+| Update All | Update every agent with an available update, in list order |
+| Delete | Delete the program and choose whether to keep its settings |
+| Sync | Apply the global instructions to the selected agent |
+| Edit Instructions | Open the global instructions source in an external editor |
+| Sync All | Apply the global instructions to every supported agent |
+| Overwrite edits with the bundled instructions when syncing | When checked, replace your edited copy with the bundled instructions before syncing |
+| Apply Defaults | Add missing default settings to installed Command Code, Crush, OpenCode and OMP |
+| Check for App Update / Update App | Check for and install agentup updates |
+| `R` | Refresh install status and versions. Latest versions are also looked up again without the cache |
+| Mouse drag / `Ctrl+C` | Select and copy text in the log at the bottom |
+| `Q` | Quit. Asks for confirmation while a task is running |
 
-- **설치·업데이트:** 설치는 즉시 시작하며, 업데이트는 실행할 명령을 확인한 뒤 진행함. 진행 상황과 오류는 하단 로그에 표시함.
-- **삭제:** 확인 창에서 `Y`는 프로그램과 설정·인증·사용 기록을 함께 삭제하고, `N`은 설정을 보존함. `Esc`로 취소 가능.
-- **로그 복사:** 드래그 후 버튼을 놓으면 선택한 내용을 복사함. 클립보드 연동을 지원하지 않는 터미널에서는 `Shift`를 누른 채 드래그하여 터미널 자체 선택 기능 사용. tmux에서는 `set -g set-clipboard on` 설정 필요.
-- **목록과 브라우저:** 에이전트 이름의 ABC 순으로 표시함. 행 더블클릭은 기본 브라우저로 릴리스 페이지를 열며, WSL에서는 Windows의 기본 브라우저를 사용함. 앱의 텍스트 선택·자동 복사는 하단 로그 영역에만 적용함.
-- **작업 중단:** 종료 확인 창에서 중단 여부 선택 가능. 중단하더라도 이미 적용된 설치·업데이트·삭제 내용은 되돌리지 않음.
+- **Install / update:** installation starts immediately, and updates run after you confirm the command. Progress and errors are shown in the log at the bottom.
+- **Delete:** in the confirmation dialog, `Y` deletes the program together with its settings, credentials and history, and `N` keeps the settings. Press `Esc` to cancel.
+- **Copying the log:** releasing the mouse button after dragging copies the selection. In terminals without clipboard integration, hold `Shift` while dragging to use the terminal's own selection. In tmux, `set -g set-clipboard on` is required.
+- **List and browser:** agents are listed alphabetically. Double-clicking a row opens the release page in the default browser; on WSL the Windows default browser is used. Text selection and automatic copying apply only to the log area.
+- **Stopping tasks:** the quit confirmation lets you stop a running task. Installs, updates and deletions already applied are not rolled back.
 
-## 앱 업데이트
+## Display language
 
-새 버전이 있으면 알림을 표시하며, **앱 업데이트**에서 승인하면 다운로드·검증 후 재시작함. 새 버전 시작에 실패하면 이전 버전으로 복구함.
+The default display language is English. Press the `한국어` button at the top right or the `L` key to switch to Korean; on the Korean screen, the `English` button in the same place switches back. The language cannot be switched while a task is running.
 
-앱을 시작할 때마다 GitHub에서 최신 버전을 직접 확인하며 조회 결과를 캐시하지 않음. 버튼으로도 재확인 가능. 에이전트 작업 중에는 앱 업데이트를 시작하지 않으며, 네트워크 연결 실패 시에도 에이전트 관리 기능은 계속 사용 가능.
+The chosen language is saved in `settings.json` in the settings directory and kept after restarting the app. The settings directory is `$XDG_CONFIG_HOME/agentup` on Linux (default `~/.config/agentup`), `~/Library/Application Support/agentup` on macOS, and `%APPDATA%\agentup` on Windows. If saving fails, the language is switched only for the current session and a notification is shown.
 
-## 표시 정보
+Switching updates the screen text and key descriptions immediately, and looks up the agents again so that text in the results, such as provider notes, uses the new language. Log lines already written are kept as they are. Install script messages are shown in English.
 
-| 항목 | 설명 |
+## App updates
+
+When a new version is available, a notification is shown. Approving it with **Update App** downloads, verifies and restarts the app. If the new version fails to start, the previous version is restored.
+
+The latest version is checked on GitHub every time the app starts, and the result is not cached. You can also check again with the button. App updates do not start while an agent task is running, and agent management keeps working even if the network check fails.
+
+## Displayed information
+
+| Column | Description |
 |---|---|
-| 상태 | `설치됨`, `업데이트 가능`, `갱신됨`, `설정만`, `미설치` |
-| 에이전트 | 도구 이름 |
-| 버전 | 설치된 실행 파일에서 조회한 버전 |
-| 최신 | 각 에이전트의 배포처에서 조회한 최신 안정 버전 |
-| 프로바이더 | 설정에서 확인한 현재 LLM 프로바이더 |
-| 실행 파일 | 감지한 실행 파일 경로 |
+| Status | `Installed`, `Update available`, `Updated`, `Config only`, `Not installed` |
+| Agent | Tool name |
+| Version | Version reported by the installed executable |
+| Latest | Latest stable version from each agent's distribution source |
+| Provider | Current LLM provider found in the settings |
+| Executable | Detected executable path |
 
-버전 명령 실행에 실패하거나 응답이 없으면 `조회 실패`로 표시함.
+If the version command fails or does not respond, `Lookup failed` is shown.
 
-최신 버전은 npm 레지스트리(dist-tags), GitHub 릴리스(Hermes, Goose, Ante, Prime Agent, jcode), PyPI(Mistral Vibe), Antigravity, Kiro CLI 업데이트 매니페스트, Grok Build 채널 버전 파일에서 병렬 조회함. Claude는 `~/.claude/settings.json`의 `autoUpdatesChannel`이 `stable`이면 stable 배포를 기준으로 비교하고, OpenCode는 설치된 주 버전에 맞는 패키지를 사용함. Grok Build는 `~/.grok/config.toml`의 `[cli] channel`(기본 `stable`) 채널과 비교함. 조회 결과는 1시간 동안 캐시하고 `R` 새로고침 시 다시 조회함. 사내 TLS 검사 환경에서도 앱 업데이트 확인과 같은 인증서 설정을 사용함.
+Latest versions are looked up in parallel from the npm registry (dist-tags), GitHub releases (Hermes, Goose, Ante, Prime Agent, jcode), PyPI (Mistral Vibe), the Antigravity and Kiro CLI update manifests, and the Grok Build channel version file. For Claude, if `autoUpdatesChannel` in `~/.claude/settings.json` is `stable`, the stable release is used for comparison; for OpenCode, the package matching the installed major version is used. Grok Build is compared with the `[cli] channel` (default `stable`) in `~/.grok/config.toml`. Results are cached for one hour and looked up again on `R` refresh. Corporate TLS inspection environments use the same certificate settings as the app update check.
 
-설치 버전이 최신보다 낮으면 상태 열에 자홍색 `업데이트 가능`으로 표시함. 최신 버전 조회에 실패하면 `확인 실패`로 표시하고 개별 업데이트만 허용함. 업데이트 후에도 최신 버전보다 낮으면 로그에 안내함. 네트워크 조회를 끄려면 `AGENTUP_OFFLINE=1` 환경 변수를 설정함.
+If the installed version is older than the latest, the status column shows `Update available` in magenta. If the latest version lookup fails, `Check failed` is shown and only individual updates are allowed. If a version is still older than the latest after an update, the log says so. To turn off network lookups, set the `AGENTUP_OFFLINE=1` environment variable.
 
-## 지원 에이전트
+## Supported agents
 
-Claude, Codex CLI, Command Code, Copilot CLI, OpenCode, Kilo, OMP, Pi, Pi-Bolt, Antigravity, Crush, Hermes, OpenClaw, Kimi Code, Qwen Code, Qoder CLI, Grok Build, Droid, Kiro CLI, Goose, Mistral Vibe, CodeBuddy Code, MiMo Code, Ante, Prime Agent, jcode, Cline CLI 지원.
+Claude, Codex CLI, Command Code, Copilot CLI, OpenCode, Kilo, OMP, Pi, Pi-Bolt, Antigravity, Crush, Hermes, OpenClaw, Kimi Code, Qwen Code, Qoder CLI, Grok Build, Droid, Kiro CLI, Goose, Mistral Vibe, CodeBuddy Code, MiMo Code, Ante, Prime Agent, jcode, Cline CLI.
 
-에이전트별 공식 설치·업데이트 명령 또는 기존 패키지 관리자를 사용함. 설치 방식을 판별할 수 없으면 자동 변경 대신 사유를 표시함. 에이전트에 따라 npm 등 별도의 실행·설치 도구가 필요할 수 있음.
+Each agent's official install and update commands, or the package manager it was installed with, are used. If the install method cannot be determined, the reason is shown instead of changing anything automatically. Some agents need separate tools such as npm to run or install.
 
-Command Code의 패키지 설치본은 기존 npm/Bun/Homebrew로 업데이트하여 CLI가 실행되지 않는 상태에서도 재설치 가능함. npm은 기존 설치 경로를 유지함.
+Command Code package installs are updated with the existing npm/Bun/Homebrew, so they can be reinstalled even when the CLI does not start. npm keeps the existing install path.
 
-OpenClaw의 npm 설치본은 기존 npm과 전역 설치 경로를 유지한 채 `openclaw@latest`로 갱신함. 자체 updater가 상위 nvm Git 저장소를 OpenClaw 소스로 오인하는 문제를 피하며, npm을 찾지 못하면 자체 업데이트로 대체하지 않음. Git/Bun/Homebrew 설치본은 기존 `openclaw update --yes`를 유지함. npm 갱신은 Gateway 중지/재시작이나 `doctor`를 실행하지 않으므로 실행 중인 Gateway는 별도로 안전하게 중지하고 갱신 후 다시 시작해야 함.
+OpenClaw npm installs are updated to `openclaw@latest` with the existing npm and global install path. This avoids the built-in updater mistaking a parent nvm Git repository for the OpenClaw source; if npm cannot be found, the built-in update is not used instead. Git/Bun/Homebrew installs keep using `openclaw update --yes`. The npm update does not stop/restart the Gateway or run `doctor`, so stop a running Gateway safely yourself and start it again after the update.
 
-**Pi와 Pi-Bolt는 설정·인증·세션·글로벌 지침을 공유함. 어느 쪽에서든 설정 삭제를 선택하면 양쪽에 영향을 줌.**
+**Pi and Pi-Bolt share settings, credentials, sessions and global instructions. Choosing to delete settings from either one affects both.**
 
-전체 업데이트는 `업데이트 가능`으로 확인된 에이전트만 클릭 즉시 순차 실행함. 미설치, 최신 버전 사용 중, 버전 비교 불가 또는 업데이트 미지원 에이전트는 명령을 실행하지 않고 건너뜀. 대상이 없으면 버튼을 비활성화함. 개별 실패가 발생해도 다음 에이전트를 계속 처리하며, 완료 후 성공, 실패, 건너뜀 개수와 최신 상태를 표시함. 실행 중에는 다른 작업 버튼을 비활성화하며, 종료 확인 시 현재 업데이트와 남은 작업을 중단함.
+Update All runs immediately and sequentially only for agents confirmed as `Update available`. Agents that are not installed, already up to date, not comparable or without update support are skipped without running a command. The button is disabled when there is nothing to update. Individual failures do not stop the remaining agents, and the numbers of successes, failures and skips are shown with the latest status at the end. Other task buttons are disabled while it runs, and confirming quit stops the current update and the remaining ones.
 
-개별 또는 전체 업데이트 후 버전 변경이 확인된 에이전트는 상태 열에 청록색 `갱신됨`으로 표시함. 버전이 같거나 전후 버전 조회에 실패하면 새로 표시하지 않음. 표시는 새로고침 후에도 유지하며 앱을 재시작하면 초기화함.
+After an individual update or Update All, agents whose version changed are shown as `Updated` in cyan. Agents whose version did not change, or whose version lookup failed before or after the update, are not marked. The mark is kept across refreshes and reset when the app restarts.
 
-## 기본 설정 적용
+## Apply Defaults
 
-설치된 에이전트만 대상으로 다음 설정을 추가함. 기존 키의 값과 다른 설정은 보존하며, 재실행 시 이미 있는 항목은 건너뜀. 잘못된 JSON 파일은 수정하지 않고 로그에 실패를 표시함.
+Only installed agents get the following settings. Values of existing keys and other settings are kept, and items that already exist are skipped on later runs. Invalid JSON files are not changed and the failure is shown in the log.
 
-| 에이전트 | 설정 파일 | 추가 항목 |
+| Agent | Settings file | Added items |
 | --- | --- | --- |
 | Command Code | `~/.commandcode/config.json` | `tasteLearning: false` |
-| Crush | `~/.config/crush/crush.json` | `options.data_directory: ~/.local/share/crush/project-data`의 절대 경로 |
+| Crush | `~/.config/crush/crush.json` | `options.data_directory`: absolute path of `~/.local/share/crush/project-data` |
 | OpenCode | `~/.config/opencode/cli.json` | `$schema: https://opencode.ai/v2/cli.json`, `terminal.copy: select` |
+| OMP | `~/.omp/agent/config.yml` | `composer.predictions: false`, `spelling.autocomplete: off` |
 
-`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `CRUSH_GLOBAL_CONFIG` 지정 시 해당 경로를 사용함. Crush는 모든 프로젝트에 공통 데이터 경로를 적용함. Command Code의 프로젝트별 Taste 설정은 사용자 기본값보다 우선함.
+`XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `CRUSH_GLOBAL_CONFIG` are respected when set. Crush uses one common data path for all projects. Command Code's per-project Taste settings take precedence over the user default.
 
-## 글로벌 지침 동기화
+## Global instructions sync
 
-기본 원본은 앱에 포함된 `GLOBAL_INSTRUCTIONS.md`이며, 사용 중인 원본 경로는 화면과 로그에 표시함. `지침 편집`은 Linux·macOS에서 nano, vi 순으로, Windows에서 edit, notepad 순으로 설치된 편집기를 사용함. 저장 후 편집기를 종료하면 앱으로 돌아오며, `지침 동기화` 또는 `지침 전체 동기화`로 반영함.
+The default source is the `GLOBAL_INSTRUCTIONS.md` bundled with the app, and the source path in use is shown on screen and in the log. `Edit Instructions` uses the first installed editor among nano and vi on Linux/macOS, and edit and notepad on Windows. After you save and close the editor, the app comes back; apply the changes with `Sync` or `Sync All`.
 
-기본 원본을 편집할 때 사용자 사본과 복사 당시의 내용 해시(`GLOBAL_INSTRUCTIONS.base.sha256`)를 생성함. 실제로 내용을 수정한 편집본만 이후 실행에서도 우선 사용함. 단순히 열었다 닫거나 같은 내용으로 저장한 경우에는 앱 업데이트 후에도 새 배포 지침을 자동 선택함. BOM과 줄바꿈 형식만 달라진 경우도 미수정으로 취급함. 이전 버전에서 만든 사본도 과거 배포 원문과 내용이 일치하면 새 배포 지침을 사용함. 에이전트에 적용하려면 지침 동기화를 실행해야 함.
+Editing the default source creates a user copy and a hash of the content at the time of copying (`GLOBAL_INSTRUCTIONS.base.sha256`). Only a copy whose content you actually changed keeps taking precedence on later runs. If you only open and close it, or save the same content, the new bundled instructions are selected automatically after an app update. Differences only in BOM or line endings also count as unchanged. Copies made by earlier versions also use the new bundled instructions if they match a past bundled text. Run a sync to apply them to the agents.
 
-사용자 편집본은 Linux의 `$XDG_CONFIG_HOME/agentup/GLOBAL_INSTRUCTIONS.md`(기본 `~/.config`), macOS의 `~/Library/Application Support/agentup/GLOBAL_INSTRUCTIONS.md`, Windows의 `%APPDATA%\agentup\GLOBAL_INSTRUCTIONS.md`에 보관함. 직접 수정한 내용은 앱 업데이트 후에도 유지함. `--instructions`로 지정한 파일은 해당 파일을 직접 편집하고 동기화함. 별도 파일을 사용하려면 실행 시 지정함.
+The user copy is kept at `$XDG_CONFIG_HOME/agentup/GLOBAL_INSTRUCTIONS.md` on Linux (default `~/.config`), `~/Library/Application Support/agentup/GLOBAL_INSTRUCTIONS.md` on macOS, and `%APPDATA%\agentup\GLOBAL_INSTRUCTIONS.md` on Windows. Your own edits are kept after app updates. A file given with `--instructions` is edited and synced directly. To use a separate file, pass it at launch.
 
 ```bash
 agentup --instructions /path/to/GLOBAL_INSTRUCTIONS.md
@@ -152,95 +173,95 @@ agentup --instructions /path/to/GLOBAL_INSTRUCTIONS.md
 agentup --instructions C:\path\to\GLOBAL_INSTRUCTIONS.md
 ```
 
-사용자 수정본을 배포 지침으로 되돌리려면 `동기화 시 배포 지침으로 편집본 덮어쓰기`를 체크한 뒤 `지침 동기화` 또는 `지침 전체 동기화`를 실행함. 편집본을 현재 배포 지침으로 덮어쓰고 기준 해시도 갱신하므로, 이후 직접 수정하지 않으면 다음 배포 지침도 자동 선택함. 체크만으로는 파일을 변경하지 않으며 기본값은 해제 상태임. 체크 상태는 앱 종료 시 초기화되고, 체크를 유지하면 동기화할 때마다 배포 지침으로 다시 덮어씀. `--instructions`로 원본을 지정한 경우 체크박스는 비활성화됨.
+To return your edited copy to the bundled instructions, check `Overwrite edits with the bundled instructions when syncing` and run `Sync` or `Sync All`. The edited copy is overwritten with the current bundled instructions and the base hash is updated, so the next bundled instructions are selected automatically unless you edit it again. Checking the box alone does not change any file, and it is unchecked by default. The checkbox resets when the app quits, and while it stays checked every sync overwrites the copy again. The checkbox is disabled when a source is given with `--instructions`.
 
-동기화 버튼을 누르면 즉시 반영함. **덮어쓰기 대상 파일에 별도 내용을 작성했다면 먼저 백업 필요.**
+Pressing a sync button applies the instructions immediately. **If you wrote your own content in a file that gets overwritten, back it up first.**
 
-| 에이전트 | 기본 대상 파일 | 방식 |
+| Agent | Default target file | Method |
 |---|---|---|
-| Claude | `~/.claude/CLAUDE.md` | 덮어쓰기 |
-| Codex CLI | `~/.codex/AGENTS.md` | 덮어쓰기 |
-| Command Code | `~/.commandcode/AGENTS.md` | 덮어쓰기 |
-| Copilot CLI | `~/.copilot/copilot-instructions.md` | 덮어쓰기 |
-| OpenCode | `~/.config/opencode/AGENTS.md` | 덮어쓰기 |
-| Kilo | `~/.config/kilo/AGENTS.md` | 덮어쓰기 |
-| OMP | `~/.omp/agent/AGENTS.md` | 덮어쓰기 |
-| Pi / Pi-Bolt | `~/.pi/agent/AGENTS.md` | 덮어쓰기 |
-| Antigravity | `~/.gemini/GEMINI.md` | 덮어쓰기 |
-| Crush | `~/.config/crush/CRUSH.md` | 덮어쓰기 |
-| Hermes | `~/.hermes/SOUL.md` | 지침 블록만 교체 |
-| OpenClaw | `~/.openclaw/workspace/AGENTS.md` | 지침 블록만 교체 |
-| Kimi Code | `~/.kimi-code/AGENTS.md` | 덮어쓰기 |
-| Qwen Code | `~/.qwen/QWEN.md` | 덮어쓰기 |
-| Qoder CLI | `~/.qoder/AGENTS.md` | 덮어쓰기 |
-| Grok Build | `~/.grok/AGENTS.md` | 덮어쓰기 |
-| Droid | `~/.factory/AGENTS.md` | 덮어쓰기 |
-| Kiro CLI | `~/.kiro/steering/AGENTS.md` | 덮어쓰기 |
-| Goose | `~/.config/goose/.goosehints` | 덮어쓰기 |
-| Mistral Vibe | `~/.vibe/AGENTS.md` | 덮어쓰기 |
-| CodeBuddy Code | `~/.codebuddy/CODEBUDDY.md` | 덮어쓰기 |
-| MiMo Code | `~/.config/mimocode/AGENTS.md` | 덮어쓰기 |
-| Ante | `~/.ante/AGENTS.md` | 덮어쓰기 |
-| Prime Agent | `~/.prime/agent/AGENTS.md` | 덮어쓰기 |
-| jcode | `~/.jcode/prompt-overlay.md` | 덮어쓰기 |
-| Cline CLI | `~/.cline/rules/AGENTS.md` | 덮어쓰기 |
+| Claude | `~/.claude/CLAUDE.md` | Overwrite |
+| Codex CLI | `~/.codex/AGENTS.md` | Overwrite |
+| Command Code | `~/.commandcode/AGENTS.md` | Overwrite |
+| Copilot CLI | `~/.copilot/copilot-instructions.md` | Overwrite |
+| OpenCode | `~/.config/opencode/AGENTS.md` | Overwrite |
+| Kilo | `~/.config/kilo/AGENTS.md` | Overwrite |
+| OMP | `~/.omp/agent/AGENTS.md` | Overwrite |
+| Pi / Pi-Bolt | `~/.pi/agent/AGENTS.md` | Overwrite |
+| Antigravity | `~/.gemini/GEMINI.md` | Overwrite |
+| Crush | `~/.config/crush/CRUSH.md` | Overwrite |
+| Hermes | `~/.hermes/SOUL.md` | Replace the instructions block only |
+| OpenClaw | `~/.openclaw/workspace/AGENTS.md` | Replace the instructions block only |
+| Kimi Code | `~/.kimi-code/AGENTS.md` | Overwrite |
+| Qwen Code | `~/.qwen/QWEN.md` | Overwrite |
+| Qoder CLI | `~/.qoder/AGENTS.md` | Overwrite |
+| Grok Build | `~/.grok/AGENTS.md` | Overwrite |
+| Droid | `~/.factory/AGENTS.md` | Overwrite |
+| Kiro CLI | `~/.kiro/steering/AGENTS.md` | Overwrite |
+| Goose | `~/.config/goose/.goosehints` | Overwrite |
+| Mistral Vibe | `~/.vibe/AGENTS.md` | Overwrite |
+| CodeBuddy Code | `~/.codebuddy/CODEBUDDY.md` | Overwrite |
+| MiMo Code | `~/.config/mimocode/AGENTS.md` | Overwrite |
+| Ante | `~/.ante/AGENTS.md` | Overwrite |
+| Prime Agent | `~/.prime/agent/AGENTS.md` | Overwrite |
+| jcode | `~/.jcode/prompt-overlay.md` | Overwrite |
+| Cline CLI | `~/.cline/rules/AGENTS.md` | Overwrite |
 
-Hermes는 `HERMES_HOME`을 우선하며 Windows 기본 경로는 `%LOCALAPPDATA%\hermes`. Crush는 `CRUSH_GLOBAL_CONFIG`·`CRUSH_GLOBAL_DATA`와 XDG 경로 설정을 반영함.
+Hermes prefers `HERMES_HOME`, and its default path on Windows is `%LOCALAPPDATA%\hermes`. Crush respects `CRUSH_GLOBAL_CONFIG`, `CRUSH_GLOBAL_DATA` and the XDG path settings.
 
-Kimi Code·Qwen Code·Qoder CLI는 공식 설치 스크립트를 사용하며 각각 `kimi upgrade --yes`, `qwen update`, `qodercli update`로 갱신함. npm/Bun/Homebrew 설치가 확인되면 해당 패키지 관리자로 갱신·삭제함. 설정과 지침 경로는 각각 `KIMI_CODE_HOME`, `QWEN_HOME`, `QODER_CONFIG_DIR`을 반영함. Qoder의 프로바이더는 `settings.json`의 `model.name`에서 제공자 접두사를 읽으며, 기본 서비스 모델은 `qoder`로 표시함.
+Kimi Code, Qwen Code and Qoder CLI use their official install scripts and are updated with `kimi upgrade --yes`, `qwen update` and `qodercli update` respectively. When an npm/Bun/Homebrew install is detected, that package manager is used to update and delete. Settings and instructions paths respect `KIMI_CODE_HOME`, `QWEN_HOME` and `QODER_CONFIG_DIR` respectively. Qoder's provider is read from the provider prefix of `model.name` in `settings.json`, and the default service model is shown as `qoder`.
 
-Grok Build, Droid, Kiro CLI, Goose, MiMo Code, Prime Agent, jcode는 공식 설치 스크립트로 설치하고, Ante는 Linux/macOS(Windows는 WSL)에서 공식 설치 스크립트로 설치함. CodeBuddy Code와 Cline CLI는 공식 안내에 따라 npm 패키지로 설치함. Mistral Vibe는 Linux/macOS에서 공식 설치 스크립트를, Windows에서는 `uv tool install --python 3.14 mistral-vibe`를 사용함.
+Grok Build, Droid, Kiro CLI, Goose, MiMo Code, Prime Agent and jcode are installed with their official install scripts, and Ante with its official install script on Linux/macOS (WSL on Windows). CodeBuddy Code and Cline CLI are installed as npm packages as officially documented. Mistral Vibe uses the official install script on Linux/macOS and `uv tool install --python 3.14 mistral-vibe` on Windows.
 
-| 에이전트 | 업데이트 | 설정/지침 경로 변경 | 프로바이더 표시 |
+| Agent | Update | Settings/instructions path override | Provider shown |
 |---|---|---|---|
-| Grok Build | `grok update` | `GROK_HOME` | 기본 모델에 사용자 정의 `base_url`이 있으면 `openai 호환 (주소)`, 그 외 `xai` |
-| Droid | `droid update` | - | BYOK 모델(`custom:`)은 `customModels`의 `provider`, 그 외 `factory` |
-| Kiro CLI | 사용자 설치본은 공식 스크립트 `--force` 재실행, 그 외 `kiro-cli update` | `KIRO_HOME` | `kiro` |
-| Goose | `goose update` | `GOOSE_PATH_ROOT`, XDG 경로 | `GOOSE_PROVIDER` 환경 변수, `active_provider` 순 |
-| Mistral Vibe | `uv tool upgrade mistral-vibe` | `VIBE_HOME` | `active_model`과 일치하는 모델의 `provider`, 그 외 `mistral` |
-| CodeBuddy Code | `codebuddy update` | `CODEBUDDY_CONFIG_DIR` | 사용자 정의 모델은 `models.json`의 `vendor`, 그 외 `codebuddy` 또는 `codebuddy (접속 환경)` |
-| MiMo Code | `mimo upgrade` | `MIMOCODE_HOME`, XDG 경로 | `model`의 제공자 접두사, 없으면 최근 사용 모델 |
-| Ante | `ante update` | `ANTE_HOME`, `ANTE_PROFILE` | `settings.json`(또는 프로필)의 `provider`, 없으면 저장된 자격 증명 기반 추정 |
-| Prime Agent | Unix는 `prime-agent update`, Windows 공식 설치본은 공식 PowerShell 스크립트 재실행 | `PRIME_AGENT_CODING_AGENT_DIR` | `PRIME_AGENT_MODEL_PROVIDER`, `settings.json`의 `defaultProvider`, `auth.json` 순 |
-| jcode | `jcode update` | `JCODE_HOME` | `JCODE_PROVIDER`, `config.toml`의 `default_provider`, `default_model` 접두사, 저장된 인증 파일 순 |
-| Cline CLI | 기존 npm/Bun/Homebrew로 갱신, 판별 불가 시 `cline update` | `CLINE_DIR`, `CLINE_DATA_DIR` | `data/settings/providers.json`의 `lastUsedProvider`, 없으면 설정된 프로바이더 기반 추정 |
+| Grok Build | `grok update` | `GROK_HOME` | `openai compatible (URL)` if the default model has a custom `base_url`, otherwise `xai` |
+| Droid | `droid update` | - | `provider` from `customModels` for BYOK models (`custom:`), otherwise `factory` |
+| Kiro CLI | User installs rerun the official script with `--force`, otherwise `kiro-cli update` | `KIRO_HOME` | `kiro` |
+| Goose | `goose update` | `GOOSE_PATH_ROOT`, XDG paths | `GOOSE_PROVIDER` environment variable, then `active_provider` |
+| Mistral Vibe | `uv tool upgrade mistral-vibe` | `VIBE_HOME` | `provider` of the model matching `active_model`, otherwise `mistral` |
+| CodeBuddy Code | `codebuddy update` | `CODEBUDDY_CONFIG_DIR` | `vendor` from `models.json` for custom models, otherwise `codebuddy` or `codebuddy (environment)` |
+| MiMo Code | `mimo upgrade` | `MIMOCODE_HOME`, XDG paths | Provider prefix of `model`, otherwise the recently used model |
+| Ante | `ante update` | `ANTE_HOME`, `ANTE_PROFILE` | `provider` in `settings.json` (or the profile), otherwise guessed from stored credentials |
+| Prime Agent | `prime-agent update` on Unix; the official PowerShell script is rerun for official Windows installs | `PRIME_AGENT_CODING_AGENT_DIR` | `PRIME_AGENT_MODEL_PROVIDER`, `defaultProvider` in `settings.json`, then `auth.json` |
+| jcode | `jcode update` | `JCODE_HOME` | `JCODE_PROVIDER`, `default_provider` in `config.toml`, `default_model` prefix, then stored credential files |
+| Cline CLI | Updated with the existing npm/Bun/Homebrew; `cline update` if undetermined | `CLINE_DIR`, `CLINE_DATA_DIR` | `lastUsedProvider` in `data/settings/providers.json`, otherwise guessed from configured providers |
 
-npm/Bun/Homebrew 설치가 확인되면 Kimi Code, Qwen Code, Qoder CLI와 같이 해당 패키지 관리자로 갱신하고 삭제함. Goose와 jcode의 자체 업데이트는 Homebrew 설치본을 덮어쓰거나 중복 설치하므로 Homebrew 설치는 `brew upgrade`를 사용함. Prime Agent의 Windows 자체 업데이트는 고정 경로의 Git Bash를 요구하므로 Windows 공식 설치본은 기존 `PRIME_AGENT_RUST_PREFIX`를 유지한 채 공식 PowerShell 스크립트를 재실행함. Kiro CLI 공식 스크립트는 기존 설치가 있으면 교체 여부를 묻기 때문에 사용자 설치본(`~/.local/bin/kiro-cli`)의 업데이트에는 `--force`를 붙임. Goose 설치 스크립트는 대화형 `goose configure`를 실행하지 않도록 `CONFIGURE=false`로 실행함. Vibe의 `vibe update`는 터미널 확인이 필요하므로 uv로 직접 갱신함. Cline CLI의 자체 업데이트는 실패하면 실행 파일이 사라질 수 있어 패키지 설치본은 기존 패키지 관리자와 설치 경로로 직접 갱신함. 플랫폼별 실행 파일을 optional 의존성과 postinstall 스크립트로 받으므로 npm 갱신에는 `--include=optional`과 스크립트 허용 옵션을 붙임. Cline 설정 디렉터리(`~/.cline`)는 Cline IDE 확장 등 다른 Cline 앱과 공유하므로 설정 삭제 시 함께 영향을 받음. MiMo Code는 실행할 때마다 내장 라이브러리를 임시 디렉터리에 풀고 남기므로, 버전 조회는 전용 임시 디렉터리를 지정해 실행하고 조회 후 삭제함.
+When an npm/Bun/Homebrew install is detected, it is updated and deleted with that package manager, as with Kimi Code, Qwen Code and Qoder CLI. Goose and jcode's built-in updates overwrite or duplicate Homebrew installs, so Homebrew installs use `brew upgrade`. Prime Agent's built-in update on Windows requires Git Bash at a fixed path, so official Windows installs rerun the official PowerShell script while keeping the existing `PRIME_AGENT_RUST_PREFIX`. The official Kiro CLI script asks before replacing an existing install, so `--force` is added when updating user installs (`~/.local/bin/kiro-cli`). The Goose install script runs with `CONFIGURE=false` so that the interactive `goose configure` does not start. Vibe's `vibe update` needs terminal confirmation, so it is updated directly with uv. Cline CLI's built-in update can remove the executable when it fails, so package installs are updated directly with the existing package manager and install path. Platform-specific executables come from optional dependencies and postinstall scripts, so npm updates add `--include=optional` and the options that allow scripts. The Cline settings directory (`~/.cline`) is shared with other Cline apps such as the Cline IDE extension, so deleting settings affects them as well. MiMo Code extracts its bundled libraries to the temporary directory on every run and leaves them there, so the version lookup runs with a dedicated temporary directory that is deleted afterwards.
 
-새 터미널을 열기 전에도 확인할 수 있도록 PATH에 없으면 공식 설치 위치(`~/.grok/bin`, `~/.local/bin`, `~/.mimocode/bin`, `~/.ante/bin`, Windows의 `%USERPROFILE%\bin`, `%LOCALAPPDATA%\Kiro-Cli`, `%LOCALAPPDATA%\codebuddy\bin`, `%LOCALAPPDATA%\jcode\bin` 등)를 직접 확인함. `grok` 명령이 npm 패키지(커뮤니티 grok-cli 등)이면 Grok Build가 아니므로 업데이트하지 않음.
+So that agents can be found before you open a new terminal, official install locations not on PATH (`~/.grok/bin`, `~/.local/bin`, `~/.mimocode/bin`, `~/.ante/bin`, and on Windows `%USERPROFILE%\bin`, `%LOCALAPPDATA%\Kiro-Cli`, `%LOCALAPPDATA%\codebuddy\bin`, `%LOCALAPPDATA%\jcode\bin`, etc.) are checked directly. If the `grok` command comes from an npm package (such as the community grok-cli), it is not Grok Build and is not updated.
 
-공식 설치본의 삭제 범위는 다음과 같음. 설정 삭제를 선택하지 않으면 설정, 인증, 세션은 보존함.
+Deleting an official install removes the following. Unless you choose to delete settings, settings, credentials and sessions are kept.
 
-- **Grok Build:** `~/.grok/bin`, `~/.grok/downloads`와 PATH에 추가된 `grok`, `agent` 링크. Windows는 번들 MinGit(`%LOCALAPPDATA%\grok\git`)도 삭제함
-- **Droid, Kiro CLI:** 실행 파일만 삭제함. Windows용 Kiro CLI는 사용자 단위 MSI(`%LOCALAPPDATA%\Kiro-Cli`, 사용자 PATH 등록)로 설치되며, 이 폴더가 데이터 디렉터리를 겸하므로 앱에서 삭제하지 않음. Windows 설정의 앱 목록에서 먼저 삭제한 뒤 설정까지 지우려면 앱에서 다시 삭제(Y)를 선택함. 삭제를 누르면 이 절차를 알림과 로그로 안내함
-- **Goose:** 실행 파일과 `.old` 백업. 현재 Windows 설치 파일은 `goose.exe`만 포함함. 이전 설치기(gnu 빌드)가 복사한 MinGW 런타임 DLL은 다른 프로그램과 함께 쓸 수 있어 보존하고, 남아 있으면 삭제 확인 창과 삭제 완료 후 로그에 안내함
+- **Grok Build:** `~/.grok/bin`, `~/.grok/downloads` and the `grok` and `agent` links added to PATH. On Windows, the bundled MinGit (`%LOCALAPPDATA%\grok\git`) is also deleted
+- **Droid, Kiro CLI:** only the executable is deleted. Kiro CLI for Windows is installed with a per-user MSI (`%LOCALAPPDATA%\Kiro-Cli`, registered in the user PATH), and that folder doubles as the data directory, so the app does not delete it. Uninstall it first from the Windows Settings app list, then choose Delete (Y) again in the app to remove its settings as well. Pressing Delete shows these steps in a notification and the log
+- **Goose:** the executable and its `.old` backup. The current Windows package contains only `goose.exe`. MinGW runtime DLLs copied by an older installer (gnu build) may be shared with other programs, so they are kept; if present, the deletion dialog and the log after deletion mention them
 - **Mistral Vibe:** `uv tool uninstall mistral-vibe`
-- **CodeBuddy Code:** 네이티브 설치본은 진입점과 `versions` 디렉터리
+- **CodeBuddy Code:** the entry point and the `versions` directory of native installs
 - **MiMo Code:** `~/.mimocode/bin`
-- **Ante:** 기본 설치 경로인 `~/.ante/bin`(커스텀 설치 경로는 실행 파일만 삭제)
-- **Prime Agent:** 삭제 전 `prime-agent shutdown --force`로 데몬을 중지한 뒤 `<prefix>/bin/prime-agent`(Windows는 `.cmd` 포함) 런처와 `<prefix>/share/prime-agent` 및 롤백/락 파일 삭제. `~/.prime/agent` 외의 `~/.prime/config.json`은 보존함
-- **jcode:** 삭제 전 `jcode server stop --force`로 백그라운드 서버를 중지한 뒤 런처(`~/.local/bin/jcode`, Windows는 `%LOCALAPPDATA%\jcode\bin`)와 `builds` 디렉터리 삭제
-- **Cline CLI:** 삭제 전 `cline hub stop`으로 hub 데몬을 중지한 뒤 패키지 관리자로 삭제
+- **Ante:** the default install path `~/.ante/bin` (only the executable for custom install paths)
+- **Prime Agent:** stops the daemon with `prime-agent shutdown --force` before deleting, then deletes the `<prefix>/bin/prime-agent` launcher (including `.cmd` on Windows), `<prefix>/share/prime-agent` and the rollback/lock files. `~/.prime/config.json` outside `~/.prime/agent` is kept
+- **jcode:** stops the background server with `jcode server stop --force` before deleting, then deletes the launcher (`~/.local/bin/jcode`, or `%LOCALAPPDATA%\jcode\bin` on Windows) and the `builds` directory
+- **Cline CLI:** stops the hub daemon with `cline hub stop` before deleting, then deletes it with the package manager
 
-Windows에서 Qwen Code의 공식 설치 / 자체 업데이트 명령은 Windows PowerShell 5.1로 실행하고, 자식 프로세스의 `PSModulePath`를 해당 셸의 기본 모듈 경로로 제한함. PowerShell 7용 압축 모듈이 상속되어 발생하는 `ExtractToDirectory` 오류를 방지함. standalone 설치의 업데이트는 npm 레지스트리에서 최신 버전을 조회한 뒤 공식 설치기에 버전과 기존 설치 경로를 전달함. 자체 updater의 종료 후 교체 대기를 피하며 설정과 사용자 PATH를 보존함.
+On Windows, Qwen Code's official install / built-in update command runs in Windows PowerShell 5.1, and the child process's `PSModulePath` is limited to that shell's default module path. This prevents `ExtractToDirectory` errors caused by inheriting the PowerShell 7 archive module. Updating a standalone install looks up the latest version in the npm registry and passes the version and the existing install path to the official installer. This avoids the built-in updater waiting to replace files after it exits, and keeps the settings and the user PATH.
 
-블록 교체는 `GLOBAL_INSTRUCTIONS:BEGIN`과 `GLOBAL_INSTRUCTIONS:END` 마커 사이만 갱신하며 나머지 내용을 보존함. 원본 파일이 비어 있거나 읽을 수 없으면 동기화하지 않음.
+Block replacement updates only the content between the `GLOBAL_INSTRUCTIONS:BEGIN` and `GLOBAL_INSTRUCTIONS:END` markers and keeps everything else. If the source file is empty or cannot be read, nothing is synced.
 
-## 제거
+## Uninstalling
 
-앱 종료 후 아래 설치 경로와 실행기를 삭제하고 PATH 등록을 제거함. 에이전트 자체 설치와 설정은 별도로 유지됨.
+After quitting the app, delete the install path and launcher below and remove the PATH registration. Agents themselves and their settings are kept.
 
-| 환경 | 설치 경로 | 실행기 |
+| Environment | Install path | Launcher |
 |---|---|---|
 | Linux / WSL2 | `~/.local/share/agentup` | `~/.local/bin/agentup` |
 | macOS | `~/Library/Application Support/agentup` | `~/.local/bin/agentup` |
-| Windows | `%LOCALAPPDATA%\agentup` | 설치 경로의 `bin\agentup.cmd` |
+| Windows | `%LOCALAPPDATA%\agentup` | `bin\agentup.cmd` in the install path |
 
-Linux·macOS는 셸 설정의 `# agentup PATH`부터 `# agentup PATH end`까지 제거함. Windows는 사용자 PATH에서 해당 `bin` 항목을 제거함. 공용 `~/.local/bin` 디렉터리 자체는 삭제하지 않음.
+On Linux and macOS, remove the lines from `# agentup PATH` to `# agentup PATH end` in your shell profiles. On Windows, remove that `bin` entry from the user PATH. The shared `~/.local/bin` directory itself is not deleted. To also remove the language setting and your edited instructions, delete the settings directory described in [Display language](#display-language).
 
-## 개발 및 테스트
+## Development and testing
 
-Python 3.13.x와 [uv](https://docs.astral.sh/uv/) 필요.
+Requires Python 3.13.x and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync
@@ -248,52 +269,52 @@ uv run agentup
 uv run python -m unittest -v
 ```
 
-실행 스크립트 `./agentup.sh` 또는 `.\agentup.ps1`도 사용 가능. 설치 테스트에는 unzip/zipinfo 필요.
+The launch scripts `./agentup.sh` and `.\agentup.ps1` can also be used. Installer tests require unzip/zipinfo. The test suite runs in Korean mode by default, and English mode is covered by `tests/test_i18n.py`.
 
-## 릴리스 게시
+## Publishing a release
 
-### 최초 1회 설정
+### One-time setup
 
-Git, uv, GitHub CLI와 Bash 또는 PowerShell 5.1 이상이 필요하며, `gh auth login`으로 로그인함. 공개 배포 저장소 `workingdad365/agentup-releases`에만 **Contents: Read and write** 권한을 가진 fine-grained 토큰을 발급하고 비공개 소스 저장소에 등록함.
+Git, uv, the GitHub CLI and Bash or PowerShell 5.1 or later are required; log in with `gh auth login`. Create a fine-grained token with **Contents: Read and write** permission only on the public distribution repository `workingdad365/agentup-releases`, and register it in the private source repository.
 
 ```bash
 gh secret set RELEASE_TOKEN --repo workingdad365/agentup
 ```
 
-매 배포 시 재등록할 필요 없음. 토큰 만료·폐기·교체 시에만 다시 등록함.
+You do not need to register it again for each release. Register it again only when the token expires, is revoked or is replaced.
 
-### 매 릴리스
+### Every release
 
-`main`에서 배포할 기능·문서 변경을 먼저 커밋한 뒤 실행함. 미커밋 변경이 있으면 배포하지 않음.
+Commit the feature and documentation changes to `main` first. Nothing is released while there are uncommitted changes.
 
-Linux / WSL2 / macOS의 Bash에서 실행함.
+Run in Bash on Linux / WSL2 / macOS.
 
 ```bash
 ./release.sh
 ```
 
-Windows PowerShell 5.1 또는 PowerShell 7에서 실행함.
+Run in Windows PowerShell 5.1 or PowerShell 7.
 
 ```powershell
 .\release.ps1
 ```
 
-두 스크립트는 인자 없이 실행하며 다음 절차를 자동 수행함.
+Both scripts take no arguments and automatically:
 
-1. 로그인·배포 토큰 등록·원격 브랜치 상태 확인.
-2. 패치 버전 증가: `1.0.14` → `1.0.15`. 버전·태그 번호를 직접 입력할 필요 없음.
-3. 잠금 파일 갱신, 전체 테스트, CLI 버전 및 실행 점검.
-4. 버전 변경 커밋 및 같은 버전의 태그 생성.
-5. `main`과 태그를 원자적으로 푸시.
-6. 5개 플랫폼의 CI 테스트·빌드·자동 게시가 끝날 때까지 대기.
-7. 공개 릴리스와 ZIP 5개·설치 스크립트 2개·체크섬 파일을 확인한 뒤 완료 URL 출력.
+1. Check the login, the release token registration and the remote branch state.
+2. Bump the patch version: `1.0.14` → `1.0.15`. You never type version or tag numbers.
+3. Refresh the lock file, run all tests and check the CLI version and startup.
+4. Commit the version change and create a tag for the same version.
+5. Push `main` and the tag atomically.
+6. Wait until CI tests, builds and automatic publishing finish on all 5 platforms.
+7. Verify the public release with its 5 ZIPs, 2 install scripts and checksum file, then print the release URL.
 
-**태그 푸시만으로 배포 완료를 표시하지 않음.** 공개 게시와 배포 파일 확인까지 성공해야 스크립트가 성공 종료함. 기존 태그는 덮어쓰지 않음.
+**Pushing the tag alone does not count as a completed release.** The script succeeds only after public publishing and the release files are verified. Existing tags are never overwritten.
 
-### 실패 시
+### On failure
 
-- **커밋 전 검증 실패:** 버전·잠금 파일을 실행 전 상태로 복구함. 원인을 수정하고 커밋한 뒤 다시 실행함.
-- **커밋 후 푸시 실패:** 릴리스 커밋과 생성된 태그를 보존함. 오류 안내의 태그를 확인하고 `git push --atomic origin main <해당 태그>`로 푸시를 재개함. 태그 생성 자체가 실패했다면 먼저 해당 커밋에 태그를 생성함.
-- **CI 또는 게시 실패:** [Release Actions](https://github.com/workingdad365/agentup/actions/workflows/release.yml)에서 해당 실행의 오류 확인. 권한 문제만 수정했다면 실패 작업을 재실행할 수 있음. 코드나 테스트 수정이 필요하면 수정 후 커밋하고 `./release.sh` 또는 `.\release.ps1`로 다음 버전을 배포함. 기존 실행을 재시도하면 같은 태그의 이전 코드를 사용하므로 새 수정 사항은 반영되지 않음.
+- **Verification fails before the commit:** the version and lock files are restored to their state before the run. Fix the cause, commit, and run again.
+- **Push fails after the commit:** the release commit and the created tag are kept. Check the tag in the error message and resume the push with `git push --atomic origin main <that tag>`. If creating the tag itself failed, create the tag on that commit first.
+- **CI or publishing fails:** check the error of that run in [Release Actions](https://github.com/workingdad365/agentup/actions/workflows/release.yml). If you only fixed a permission problem, you can rerun the failed job. If code or tests need changes, commit the fix and release the next version with `./release.sh` or `.\release.ps1`. Rerunning the previous run uses the earlier code of the same tag, so new fixes are not included.
 
-커밋 후 실패했을 때 무작정 스크립트를 다시 실행하면 버전이 한 번 더 증가하므로 기존 배포 상태를 먼저 확인함. 수동 태그 생성이나 버전 파일 수정은 일반 배포 절차에 필요 없음.
+If something fails after the commit, rerunning the script blindly bumps the version once more, so check the current release state first. Creating tags manually or editing the version file is not needed in the normal release process.
