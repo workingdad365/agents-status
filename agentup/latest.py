@@ -18,13 +18,13 @@ from typing import Mapping, Sequence
 
 from . import __version__
 from .core import PACKAGES, VIBE_PACKAGE, AgentStatus, StatusKind, _config_root
+from .i18n import tr
 from .self_update import _ssl_context
 
 LATEST_TIMEOUT = 10
 CACHE_SECONDS = 3600
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 OFFLINE_VARIABLE = "AGENTUP_OFFLINE"
-LOOKUP_FAILED = "확인 실패"
 
 # 문장 끝 마침표("Copilot CLI 1.0.117.")는 허용하고 네 번째 숫자 마디나 해시 접미사는 제외함.
 _SEMVER = re.compile(
@@ -154,7 +154,7 @@ def _source_url(source: ReleaseSource) -> str:
         return f"https://pypi.org/pypi/{urllib.parse.quote(source.name)}/json"
     if source.kind == "kiro":
         return f"https://prod.download.cli.kiro.dev/{source.name}/latest/manifest.json"
-    raise LatestError(f"지원하지 않는 릴리스 출처: {source.kind}")
+    raise LatestError(tr(f"Unsupported release source: {source.kind}", f"지원하지 않는 릴리스 출처: {source.kind}"))
 
 
 def _fetch(url: str, accept: str) -> bytes:
@@ -166,7 +166,7 @@ def _fetch(url: str, accept: str) -> bytes:
     except (urllib.error.URLError, OSError, TimeoutError) as error:
         raise LatestError(f"{url}: {error}") from error
     if len(body) > MAX_RESPONSE_BYTES:
-        raise LatestError(f"{url}: 응답 크기 제한 초과")
+        raise LatestError(tr(f"{url}: response size limit exceeded", f"{url}: 응답 크기 제한 초과"))
     return body
 
 
@@ -176,7 +176,7 @@ def _fetch_json(url: str) -> object:
     try:
         return json.loads(body)
     except (ValueError, UnicodeError) as error:
-        raise LatestError(f"{url}: JSON 형식이 아님") from error
+        raise LatestError(tr(f"{url}: not JSON", f"{url}: JSON 형식이 아님")) from error
 
 
 def _fetch_text(url: str) -> str:
@@ -184,7 +184,7 @@ def _fetch_text(url: str) -> str:
     try:
         lines = _fetch(url, "text/plain").decode("utf-8").splitlines()
     except UnicodeError as error:
-        raise LatestError(f"{url}: 텍스트 형식이 아님") from error
+        raise LatestError(tr(f"{url}: not text", f"{url}: 텍스트 형식이 아님")) from error
     return lines[0].strip() if lines else ""
 
 
@@ -193,11 +193,11 @@ def fetch_latest(source: ReleaseSource) -> str:
     if source.kind == "grok":
         value = _fetch_text(_source_url(source))
         if _identifiers(value) is None or value.startswith("v"):
-            raise LatestError(f"{source.name}: 버전 형식 오류 ({value!r})")
+            raise LatestError(tr(f"{source.name}: invalid version format ({value!r})", f"{source.name}: 버전 형식 오류 ({value!r})"))
         return value
     data = _fetch_json(_source_url(source))
     if not isinstance(data, dict):
-        raise LatestError(f"{source.name}: 응답 형식 오류")
+        raise LatestError(tr(f"{source.name}: invalid response format", f"{source.name}: 응답 형식 오류"))
     if source.kind == "npm":
         value = data.get(source.tag)
     elif source.kind == "github":
@@ -209,7 +209,7 @@ def fetch_latest(source: ReleaseSource) -> str:
     else:
         value = data.get("version")
     if not isinstance(value, str) or _identifiers(value) is None or value.startswith("v"):
-        raise LatestError(f"{source.name}: 버전 형식 오류 ({value!r})")
+        raise LatestError(tr(f"{source.name}: invalid version format ({value!r})", f"{source.name}: 버전 형식 오류 ({value!r})"))
     return value
 
 

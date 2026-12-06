@@ -19,11 +19,26 @@ import tempfile
 import tomllib
 from typing import Callable, Mapping, Sequence
 
+from .i18n import tr
+
 
 class StatusKind(StrEnum):
-    INSTALLED = "설치됨"
-    CONFIG_ONLY = "설정만"
-    MISSING = "미설치"
+    INSTALLED = "installed"
+    CONFIG_ONLY = "config-only"
+    MISSING = "missing"
+
+    @property
+    def label(self) -> str:
+        return {
+            StatusKind.INSTALLED: tr("Installed", "설치됨"),
+            StatusKind.CONFIG_ONLY: tr("Config only", "설정만"),
+            StatusKind.MISSING: tr("Not installed", "미설치"),
+        }[self]
+
+
+def version_failed() -> str:
+    """버전 조회에 실패했을 때 버전 칸에 표시하는 문구."""
+    return tr("Lookup failed", "조회 실패")
 
 
 ProviderProbe = Callable[[Path, Mapping[str, str]], str]
@@ -77,10 +92,11 @@ class UninstallPlan:
         lines = [self.prepare.display] if self.prepare else []
         lines += [self.command.display] if self.command else []
         if self.paths:
-            lines.append("삭제: " + ", ".join(map(str, self.paths)))
+            lines.append(tr("Delete: ", "삭제: ") + ", ".join(map(str, self.paths)))
             if sys.platform == "win32":
-                lines.append("정리: 삭제한 경로를 가리키는 사용자 PATH 항목" + "".join(f", {name}" for name in self.variables))
-        return "\n".join(lines) if lines else "설치된 프로그램 없음"
+                lines.append(tr("Clean up: user PATH entries pointing to deleted paths", "정리: 삭제한 경로를 가리키는 사용자 PATH 항목")
+                             + "".join(f", {name}" for name in self.variables))
+        return "\n".join(lines) if lines else tr("No installed program", "설치된 프로그램 없음")
 
 
 def _read(path: Path) -> str:
@@ -110,6 +126,18 @@ def _json_dependency(path: Path, package: str) -> bool:
     )
 
 
+def _guessed(name: str) -> str:
+    return tr(f"{name} (guessed from auth)", f"{name} (인증 기반 추정)")
+
+
+def _auto_selected(names: Sequence[str]) -> str:
+    return tr(f"auto (auth candidates: {','.join(names)})", f"자동 선택 (인증 후보: {','.join(names)})")
+
+
+def _recently_used(provider: str) -> str:
+    return tr(f"{provider} (recently used)", f"{provider} (최근 사용)")
+
+
 def _provider_of(reference: str) -> str:
     return reference.partition("/")[0]
 
@@ -131,7 +159,7 @@ def _claude(home: Path, env: Mapping[str, str]) -> str:
         if re.search(rf'{variable}["=: ]+[\"]?(?:1|true)', source, re.IGNORECASE):
             return provider
     match = re.search(r'ANTHROPIC_BASE_URL["=: ]+[\"]?([^" ,\n]+)', source)
-    return f"anthropic 호환 ({match.group(1)})" if match else "anthropic"
+    return tr(f"anthropic compatible ({match.group(1)})", f"anthropic 호환 ({match.group(1)})") if match else "anthropic"
 
 
 def _codex(home: Path, env: Mapping[str, str]) -> str:
@@ -145,9 +173,9 @@ def _codex(home: Path, env: Mapping[str, str]) -> str:
         return match.group(1)
     mode = _json_string(home / ".codex/auth.json", "auth_mode")
     return {
-        "chatgpt": "openai (ChatGPT 로그인)",
+        "chatgpt": tr("openai (ChatGPT login)", "openai (ChatGPT 로그인)"),
         "apikey": "openai (API key)",
-        "": "openai (미로그인)",
+        "": tr("openai (not logged in)", "openai (미로그인)"),
     }.get(mode, f"openai ({mode})")
 
 
@@ -180,7 +208,7 @@ def _opencode_like(
                 return provider
         state_home = Path(env.get("XDG_STATE_HOME", home / ".local/state"))
         provider = _json_string(state_home / folder.removeprefix(".config/") / "model.json", "providerID")
-        return f"{provider} (최근 사용)" if provider else "unknown"
+        return _recently_used(provider) if provider else "unknown"
 
     return probe
 
@@ -215,9 +243,9 @@ def _pi(home: Path, env: Mapping[str, str]) -> str:
     except json.JSONDecodeError:
         keys = []
     if len(keys) == 1:
-        return f"{keys[0]} (인증 기반 추정)"
+        return _guessed(keys[0])
     if keys:
-        return f"자동 선택 (인증 후보: {','.join(keys)})"
+        return _auto_selected(keys)
     return "unknown"
 
 
@@ -368,7 +396,7 @@ def _grok(home: Path, env: Mapping[str, str]) -> str:
     base_url = entry.get("base_url") if isinstance(entry, dict) else None
     if not isinstance(base_url, str) or not base_url:
         base_url = env.get("GROK_MODELS_BASE_URL", "")
-    return f"openai 호환 ({base_url})" if base_url else "xai"
+    return tr(f"openai compatible ({base_url})", f"openai 호환 ({base_url})") if base_url else "xai"
 
 
 def _droid(home: Path, env: Mapping[str, str]) -> str:
@@ -510,7 +538,7 @@ def _mimo(home: Path, env: Mapping[str, str]) -> str:
         if provider := _model_provider(_json_string(config / filename, "model")):
             return provider
     provider = _json_string(state / "model.json", "providerID")
-    return f"{provider} (최근 사용)" if provider else "unknown"
+    return _recently_used(provider) if provider else "unknown"
 
 
 def _ante(home: Path, env: Mapping[str, str]) -> str:
@@ -538,9 +566,9 @@ def _ante(home: Path, env: Mapping[str, str]) -> str:
                 if entry.is_file() and entry.stem and entry.stem not in credentials:
                     credentials.append(entry.stem)
     if len(credentials) == 1:
-        return f"{credentials[0]} (인증 기반 추정)"
+        return _guessed(credentials[0])
     if credentials:
-        return f"자동 선택 (인증 후보: {','.join(credentials)})"
+        return _auto_selected(credentials)
     return "unknown"
 
 
@@ -568,9 +596,9 @@ def _prime_agent(home: Path, env: Mapping[str, str]) -> str:
     except json.JSONDecodeError:
         keys = []
     if len(keys) == 1:
-        return f"{keys[0]} (인증 기반 추정)"
+        return _guessed(keys[0])
     if keys:
-        return f"자동 선택 (인증 후보: {','.join(keys)})"
+        return _auto_selected(keys)
     return "unknown"
 
 
@@ -639,9 +667,9 @@ def _jcode(home: Path, env: Mapping[str, str]) -> str:
             if entry.is_file() and entry.stem and entry.stem not in found:
                 found.append(entry.stem)
     if len(found) == 1:
-        return f"{found[0]} (인증 기반 추정)"
+        return _guessed(found[0])
     if found:
-        return f"자동 선택 (인증 후보: {','.join(found)})"
+        return _auto_selected(found)
     return "unknown"
 
 
@@ -670,9 +698,9 @@ def _cline(home: Path, env: Mapping[str, str]) -> str:
     providers = settings.get("providers")
     keys = [key for key in providers if isinstance(key, str) and key] if isinstance(providers, dict) else []
     if len(keys) == 1:
-        return f"{keys[0]} (인증 기반 추정)"
+        return _guessed(keys[0])
     if keys:
-        return f"자동 선택 (인증 후보: {','.join(keys)})"
+        return _auto_selected(keys)
     return "unknown"
 
 
@@ -753,17 +781,17 @@ def _version(executable: Path, args: Sequence[str], cwd: Path | str | None = Non
             env=environment,
         )
     except (OSError, subprocess.TimeoutExpired):
-        return "조회 실패"
+        return version_failed()
     finally:
         if temporary is not None:
             temporary.cleanup()
     if result.returncode:
-        return "조회 실패"
+        return version_failed()
     # NO_COLOR를 무시하는 CLI도 있으므로 표시 전에 터미널 제어문자를 제거함.
     output = _TERMINAL_ESCAPE.sub("", result.stdout + "\n" + result.stderr)
     output = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]", "", output)
     lines = [line.strip() for line in output.splitlines() if line.strip()]
-    return lines[0][:80] if lines else "조회 실패"
+    return lines[0][:80] if lines else version_failed()
 
 
 def _windows_drive_path(path: Path) -> bool:
@@ -1131,7 +1159,8 @@ def _winget_uninstall(resolved: Path, base: Path) -> tuple[UninstallPlan | None,
             return None, ""
         winget = _which("winget")
         if not winget:
-            return None, f"WinGet 패키지({identifier})이지만 winget 명령을 찾을 수 없습니다."
+            return None, tr(f"WinGet package ({identifier}), but the winget command was not found.",
+                            f"WinGet 패키지({identifier})이지만 winget 명령을 찾을 수 없습니다.")
         argv = (winget, "uninstall", "--id", identifier, "--exact", "--purge", "--force", "--disable-interactivity", "--accept-source-agreements")
         paths: tuple[Path, ...] = ()
         if resolved.parent == (root.parent / "Links").resolve() and not resolved.is_symlink():
@@ -1187,7 +1216,8 @@ def _uv_tool_receipt(executable: Path, home: Path) -> Path | None:
 def _uv_tool_command(executable: Path, action: str) -> tuple[UpdateCommand | None, str]:
     uv = _which("uv") or _tool(executable.parent, "uv")
     if not uv:
-        return None, "uv tool로 설치된 Mistral Vibe를 관리하려면 uv가 필요합니다."
+        return None, tr("uv is required to manage Mistral Vibe installed with uv tool.",
+                        "uv tool로 설치된 Mistral Vibe를 관리하려면 uv가 필요합니다.")
     argv = (str(uv), "tool", action, VIBE_PACKAGE)
     return UpdateCommand(argv, " ".join(argv)), ""
 
@@ -1198,7 +1228,8 @@ _QWEN_WINDOWS_INSTALLER ="https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/
 def _qwen_windows_command(script: str) -> tuple[UpdateCommand | None, str]:
     shell = _which("powershell")
     if not shell:
-        return None, "Qwen Code 설치 / 업데이트에는 Windows PowerShell이 필요합니다."
+        return None, tr("Windows PowerShell is required to install / update Qwen Code.",
+                        "Qwen Code 설치 / 업데이트에는 Windows PowerShell이 필요합니다.")
     # Qwen이 내부에서 호출하는 PowerShell 5.1에 PowerShell 7 모듈이 상속되지 않도록 분리함.
     script = (
         "$ErrorActionPreference = 'Stop'; $global:LASTEXITCODE = 0; "
@@ -1252,9 +1283,10 @@ _WINDOWS_INSTALL_PREFIXES = {"goose": "$env:CONFIGURE = 'false'; "}
 def install_command(status: AgentStatus) -> tuple[UpdateCommand | None, str]:
     if status.spec.key == "ante":
         if sys.platform == "win32":
-            return None, "Ante는 Windows 네이티브 설치를 지원하지 않습니다(WSL 사용)."
+            return None, tr("Ante does not support native Windows installation (use WSL).",
+                            "Ante는 Windows 네이티브 설치를 지원하지 않습니다(WSL 사용).")
         if not _which("curl") or not (bash := _which("bash")):
-            return None, "Ante 설치에는 curl과 bash가 필요합니다."
+            return None, tr("curl and bash are required to install Ante.", "Ante 설치에는 curl과 bash가 필요합니다.")
         script = "curl -fsSL https://ante.run/install.sh | bash"
         return UpdateCommand((bash, "-o", "pipefail", "-c", script), script), ""
     if status.spec.key in _INSTALL_SCRIPTS:
@@ -1264,7 +1296,7 @@ def install_command(status: AgentStatus) -> tuple[UpdateCommand | None, str]:
                 return _qwen_windows_command(f"& ([scriptblock]::Create((irm {windows})))")
             shell = _which("pwsh") or _which("powershell")
             if not shell:
-                return None, f"{status.spec.name} 설치에는 PowerShell이 필요합니다."
+                return None, tr(f"PowerShell is required to install {status.spec.name}.", f"{status.spec.name} 설치에는 PowerShell이 필요합니다.")
             script = ("$ErrorActionPreference = 'Stop'; $global:LASTEXITCODE = 0; "
                       + _WINDOWS_INSTALL_PREFIXES.get(status.spec.key, "")
                       + f"& ([scriptblock]::Create((irm {windows}))); ")
@@ -1292,18 +1324,18 @@ def install_command(status: AgentStatus) -> tuple[UpdateCommand | None, str]:
             script += "exit $LASTEXITCODE"
             return UpdateCommand((shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script), script), ""
         if not _which("curl") or not (bash := _which("bash")):
-            return None, f"{status.spec.name} 설치에는 curl과 bash가 필요합니다."
+            return None, tr(f"curl and bash are required to install {status.spec.name}.", f"{status.spec.name} 설치에는 curl과 bash가 필요합니다.")
         script = f"curl -fsSL {unix} | {_UNIX_INSTALL_SHELLS.get(status.spec.key, 'bash')}"
         return UpdateCommand((bash, "-o", "pipefail", "-c", script), script), ""
     if status.spec.key == "vibe":
         if sys.platform == "win32":
             # Windows용 공식 설치 스크립트가 없으므로 문서가 안내하는 uv tool 설치를 사용함.
             if not (uv := _which("uv")):
-                return None, "Mistral Vibe 설치에는 uv가 필요합니다(https://docs.astral.sh/uv/)."
+                return None, tr("uv is required to install Mistral Vibe (https://docs.astral.sh/uv/).", "Mistral Vibe 설치에는 uv가 필요합니다(https://docs.astral.sh/uv/).")
             argv = (uv, "tool", "install", "--python", "3.14", VIBE_PACKAGE)
             return UpdateCommand(argv, " ".join(argv)), ""
         if not _which("curl") or not (bash := _which("bash")):
-            return None, "Mistral Vibe 설치에는 curl과 bash가 필요합니다."
+            return None, tr("curl and bash are required to install Mistral Vibe.", "Mistral Vibe 설치에는 curl과 bash가 필요합니다.")
         # 공식 스크립트는 uv가 없으면 설치한 뒤 uv tool install로 Vibe를 설치함.
         script = "curl -LsSf https://mistral.ai/vibe/install.sh | bash"
         return UpdateCommand((bash, "-o", "pipefail", "-c", script), script), ""
@@ -1311,7 +1343,7 @@ def install_command(status: AgentStatus) -> tuple[UpdateCommand | None, str]:
         if sys.platform == "win32":
             shell = _which("pwsh") or _which("powershell")
             if not shell:
-                return None, "Antigravity 설치에는 PowerShell이 필요합니다."
+                return None, tr("PowerShell is required to install Antigravity.", "Antigravity 설치에는 PowerShell이 필요합니다.")
             script = (
                 "$ErrorActionPreference = 'Stop'; $global:LASTEXITCODE = 0; "
                 "& ([scriptblock]::Create((irm https://antigravity.google/cli/install.ps1))); "
@@ -1319,7 +1351,7 @@ def install_command(status: AgentStatus) -> tuple[UpdateCommand | None, str]:
             )
             return UpdateCommand((shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script), script), ""
         if not _which("curl") or not (bash := _which("bash")):
-            return None, "Antigravity 설치에는 curl과 bash가 필요합니다."
+            return None, tr("curl and bash are required to install Antigravity.", "Antigravity 설치에는 curl과 bash가 필요합니다.")
         script = "curl -fsSL https://antigravity.google/cli/install.sh | bash"
         return UpdateCommand((bash, "-o", "pipefail", "-c", script), script), ""
     if status.spec.key == "hermes":
@@ -1327,7 +1359,7 @@ def install_command(status: AgentStatus) -> tuple[UpdateCommand | None, str]:
             # Windows 공식 설치는 install.ps1이며 %LOCALAPPDATA%\hermes에 설치하고 사용자 PATH·HERMES_HOME을 등록함.
             shell = _which("pwsh") or _which("powershell")
             if not shell:
-                return None, "Hermes 설치에는 PowerShell이 필요합니다."
+                return None, tr("PowerShell is required to install Hermes.", "Hermes 설치에는 PowerShell이 필요합니다.")
             # 스크립트 블록 호출 시 설치기가 exit 대신 LASTEXITCODE로 실패를 보고하기도 함.
             script = (
                 "$ErrorActionPreference = 'Stop'; $global:LASTEXITCODE = 0; "
@@ -1336,7 +1368,7 @@ def install_command(status: AgentStatus) -> tuple[UpdateCommand | None, str]:
             )
             return UpdateCommand((shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script), script), ""
         if not _which("curl") or not (bash := _which("bash")):
-            return None, "Hermes 설치에는 curl과 bash가 필요합니다."
+            return None, tr("curl and bash are required to install Hermes.", "Hermes 설치에는 curl과 bash가 필요합니다.")
         script = "curl -fsSL https://raw.githubusercontent.com/NousResearch/hermes-agent/main/scripts/install.sh | bash -s -- --non-interactive"
         return UpdateCommand((bash, "-o", "pipefail", "-c", script), script), ""
     if status.spec.key == "omp":
@@ -1345,7 +1377,7 @@ def install_command(status: AgentStatus) -> tuple[UpdateCommand | None, str]:
         if sys.platform == "win32":
             shell = _which("pwsh") or _which("powershell")
             if not shell:
-                return None, "OMP 설치에는 PowerShell이 필요합니다."
+                return None, tr("PowerShell is required to install OMP.", "OMP 설치에는 PowerShell이 필요합니다.")
             script = (
                 "$ErrorActionPreference = 'Stop'; $global:LASTEXITCODE = 0; "
                 "& ([scriptblock]::Create((irm https://omp.sh/install.ps1))) -Binary; "
@@ -1353,7 +1385,7 @@ def install_command(status: AgentStatus) -> tuple[UpdateCommand | None, str]:
             )
             return UpdateCommand((shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script), script), ""
         if not _which("curl") or not (bash := _which("bash")):
-            return None, "OMP 설치에는 curl과 bash가 필요합니다."
+            return None, tr("curl and bash are required to install OMP.", "OMP 설치에는 curl과 bash가 필요합니다.")
         script = "curl -fsSL https://omp.sh/install | sh -s -- --binary"
         return UpdateCommand((bash, "-o", "pipefail", "-c", script), script), ""
     package = PACKAGES.get(status.spec.key)
@@ -1361,8 +1393,9 @@ def install_command(status: AgentStatus) -> tuple[UpdateCommand | None, str]:
         argv = (npm, "install", "--global", *_npm_install_options(package), f"{package}@latest")
         return UpdateCommand(argv, " ".join(argv)), ""
     if package:
-        return None, "설치하려면 npm이 필요합니다."
-    return None, f"{status.spec.name} 자동 설치를 지원하지 않습니다."
+        return None, tr("npm is required to install.", "설치하려면 npm이 필요합니다.")
+    return None, tr(f"Automatic installation of {status.spec.name} is not supported.",
+                    f"{status.spec.name} 자동 설치를 지원하지 않습니다.")
 
 
 def config_paths(spec: AgentSpec, *, home: Path | None = None) -> tuple[Path, ...]:
@@ -1584,8 +1617,11 @@ def uninstall_plan(status: AgentStatus, *, home: Path | None = None) -> tuple[Un
     if status.spec.key == "kiro" and sys.platform == "win32":
         # MSI가 설치한 %LOCALAPPDATA%\Kiro-Cli는 데이터 디렉터리(kiro-cli)와 같은 폴더이므로(대소문자 무시), 설치된
         # 상태에서 설정을 삭제하면 프로그램 파일도 지워짐. MSI 삭제 후 남은 데이터는 설정만 남은 상태에서 삭제함.
-        return None, ("Windows용 Kiro CLI는 MSI로 설치되어 이 앱에서 삭제하지 않습니다. Windows 설정의 앱 목록에서 "
-                      "Kiro CLI를 삭제한 뒤, 설정까지 지우려면 이 앱에서 Kiro CLI를 다시 선택해 삭제(Y)해 주세요.")
+        return None, tr("Kiro CLI for Windows is installed with an MSI, so this app does not delete it. Uninstall "
+                        "Kiro CLI from the Windows Settings app list, then select Kiro CLI here again and delete (Y) "
+                        "to remove its settings as well.",
+                        "Windows용 Kiro CLI는 MSI로 설치되어 이 앱에서 삭제하지 않습니다. Windows 설정의 앱 목록에서 "
+                        "Kiro CLI를 삭제한 뒤, 설정까지 지우려면 이 앱에서 Kiro CLI를 다시 선택해 삭제(Y)해 주세요.")
     if status.spec.key == "codebuddy" and (paths := _codebuddy_native(executable, resolved, base)):
         return UninstallPlan(paths=paths), ""
     if status.spec.key == "prime-agent" and (managed := _prime_agent_install(executable)):
@@ -1620,8 +1656,10 @@ def uninstall_plan(status: AgentStatus, *, home: Path | None = None) -> tuple[Un
         )
         dlls = tuple(name for name in _GOOSE_RUNTIME_DLLS if (executable.parent / name).is_file()) if sys.platform == "win32" else ()
         notes = (
-            f"이전 Goose 설치기가 복사한 MinGW 런타임 DLL({', '.join(dlls)})은 다른 프로그램과 함께 쓸 수 있어 보존합니다. "
-            f"다른 프로그램이 쓰지 않는다면 {executable.parent}에서 직접 삭제해 주세요.",
+            tr(f"The MinGW runtime DLLs ({', '.join(dlls)}) copied by an older Goose installer may be shared with other "
+               f"programs, so they are kept. If no other program uses them, delete them from {executable.parent} manually.",
+               f"이전 Goose 설치기가 복사한 MinGW 런타임 DLL({', '.join(dlls)})은 다른 프로그램과 함께 쓸 수 있어 보존합니다. "
+               f"다른 프로그램이 쓰지 않는다면 {executable.parent}에서 직접 삭제해 주세요."),
         ) if dlls else ()
         return UninstallPlan(paths=(executable, *backups), notes=notes), ""
     if status.spec.key == "mimo" and native and executable.stem.lower() == "mimo":
@@ -1659,7 +1697,9 @@ def uninstall_plan(status: AgentStatus, *, home: Path | None = None) -> tuple[Un
         # 독립 실행 바이너리만 제거하며 스크립트 기반 설치는 별도 판별이 필요함.
         if _is_native_binary(executable, _UNIX_MAGIC):
             return UninstallPlan(paths=(executable,)), ""
-    return None, f"{status.spec.name} 설치 경로({resolved})에서 지원하는 삭제 방식(npm/Bun/Homebrew/독립 바이너리)을 판별하지 못했습니다."
+    return None, tr(f"Could not determine a supported uninstall method (npm/Bun/Homebrew/standalone binary) "
+                    f"for the {status.spec.name} install path ({resolved}).",
+                    f"{status.spec.name} 설치 경로({resolved})에서 지원하는 삭제 방식(npm/Bun/Homebrew/독립 바이너리)을 판별하지 못했습니다.")
 
 
 def _qwen_standalone(executable: Path) -> Path | None:
@@ -1926,7 +1966,8 @@ def _clean_user_environment(removed: Sequence[Path], variables: Sequence[str]) -
             kept = [entry for entry in entries if not _within(entry, roots)]
             if len(kept) != len(entries):
                 winreg.SetValueEx(key, "Path", 0, kind, ";".join(kept))
-                notes.extend(f"사용자 PATH에서 제거: {entry}" for entry in entries if entry not in kept)
+                notes.extend(tr(f"Removed from user PATH: {entry}", f"사용자 PATH에서 제거: {entry}")
+                             for entry in entries if entry not in kept)
             for name in variables:
                 try:
                     value, _ = winreg.QueryValueEx(key, name)
@@ -1934,9 +1975,9 @@ def _clean_user_environment(removed: Sequence[Path], variables: Sequence[str]) -
                     continue
                 if _within(str(value), roots):
                     winreg.DeleteValue(key, name)
-                    notes.append(f"사용자 환경 변수 제거: {name}={value}")
+                    notes.append(tr(f"Removed user environment variable: {name}={value}", f"사용자 환경 변수 제거: {name}={value}"))
     except OSError as error:
-        notes.append(f"사용자 환경 변수 정리 실패: {error}")
+        notes.append(tr(f"Failed to clean up user environment variables: {error}", f"사용자 환경 변수 정리 실패: {error}"))
         return notes
     if notes:
         _broadcast_environment_change()
@@ -1951,7 +1992,8 @@ async def run_uninstall(
     if plan.prepare:
         result = await run_update(plan.prepare, timeout=60, on_output=on_output)
         if result.returncode and on_output is not None:
-            on_output(f"삭제 전 정리 명령 실패(삭제는 계속함): {plan.prepare.display}")
+            on_output(tr(f"Pre-uninstall cleanup command failed (continuing uninstall): {plan.prepare.display}",
+                         f"삭제 전 정리 명령 실패(삭제는 계속함): {plan.prepare.display}"))
     if plan.command:
         result = await run_update(plan.command, on_output=on_output)
         if result.returncode:
@@ -1960,17 +2002,22 @@ async def run_uninstall(
     try:
         await asyncio.to_thread(_remove_paths, removed)
     except OSError as error:
-        return CommandResult(1, f"삭제 실패: {error}")
+        return CommandResult(1, tr(f"Uninstall failed: {error}", f"삭제 실패: {error}"))
     notes = await asyncio.to_thread(_clean_user_environment, removed, plan.variables)
     if on_output is not None:
         for note in notes:
             on_output(note)
-    return CommandResult(0, "삭제를 완료했습니다.")
+    return CommandResult(0, tr("Uninstall completed.", "삭제를 완료했습니다."))
+
+
+def _unknown_update_method(name: str, path: Path, methods: str) -> str:
+    return tr(f"Could not determine a supported update method ({methods}) for the {name} install path ({path}).",
+              f"{name} 설치 경로({path})에서 지원하는 업데이트 방식({methods})을 판별하지 못했습니다.")
 
 
 def update_command(status: AgentStatus, *, home: Path | None = None) -> tuple[UpdateCommand | None, str]:
     if not status.executable:
-        return None, "실행 파일이 없어 업데이트할 수 없습니다."
+        return None, tr("Cannot update because the executable is missing.", "실행 파일이 없어 업데이트할 수 없습니다.")
     spec = status.spec
     if spec.key in ("kimi", "qwen", "qoder", "droid", "kiro", "goose", "vibe", "codebuddy", "mimo", "ante", "prime-agent", "jcode"):
         # npm/Bun/Homebrew 설치본은 해당 패키지 관리자로 갱신함. Goose/jcode 자체 업데이트는 Homebrew 설치본을 덮어쓰거나 중복 설치함.
@@ -1984,7 +2031,7 @@ def update_command(status: AgentStatus, *, home: Path | None = None) -> tuple[Up
         # Windows에서 prime-agent update는 하드코딩된 Git Bash를 요구하므로 공식 PowerShell 설치기로 기존 prefix를 갱신함.
         shell = _which("pwsh") or _which("powershell")
         if not shell:
-            return None, "Prime Agent 업데이트에는 PowerShell이 필요합니다."
+            return None, tr("PowerShell is required to update Prime Agent.", "Prime Agent 업데이트에는 PowerShell이 필요합니다.")
         prefix = str(managed[0]).replace("'", "''")
         script = (
             "$ErrorActionPreference = 'Stop'; $global:LASTEXITCODE = 0; "
@@ -2000,14 +2047,14 @@ def update_command(status: AgentStatus, *, home: Path | None = None) -> tuple[Up
                 and _is_native_binary(status.executable, _UNIX_MAGIC)):
             # 사용자 설치본은 공식 스크립트를 --force로 다시 실행하여 교체 확인 질문 없이 최신 버전을 설치함.
             if not _which("curl") or not (bash := _which("bash")):
-                return None, "Kiro CLI 업데이트에는 curl과 bash가 필요합니다."
+                return None, tr("curl and bash are required to update Kiro CLI.", "Kiro CLI 업데이트에는 curl과 bash가 필요합니다.")
             script = f"curl -fsSL {_INSTALL_SCRIPTS['kiro'][0]} | bash -s -- --force"
             return UpdateCommand((bash, "-o", "pipefail", "-c", script), script), ""
     if spec.key == "vibe":
         # 내장 vibe update는 터미널에서 확인을 받아야 하므로 uv tool로 직접 갱신함.
         if _uv_tool_receipt(status.executable, Path.home() if home is None else home):
             return _uv_tool_command(status.executable, "upgrade")
-        return None, f"{spec.name} 설치 경로({status.executable.resolve()})에서 지원하는 업데이트 방식(uv tool/Homebrew)을 판별하지 못했습니다."
+        return None, _unknown_update_method(spec.name, status.executable.resolve(), "uv tool/Homebrew")
     if spec.key == "qwen" and sys.platform == "win32":
         if root := _qwen_standalone(status.executable):
             return _qwen_windows_update(status.executable, root)
@@ -2029,10 +2076,12 @@ def update_command(status: AgentStatus, *, home: Path | None = None) -> tuple[Up
             "node_modules" in _shim_target(status.executable).parts
             or any((status.executable.parent / "node_modules" / package / "package.json").is_file() for package in names)
         ):
-            return None, f"{spec.name} 패키지 설치 경로에서 업데이트에 필요한 npm/Bun을 찾을 수 없습니다."
+            return None, tr(f"Could not find the npm/Bun required to update the {spec.name} package install.",
+                            f"{spec.name} 패키지 설치 경로에서 업데이트에 필요한 npm/Bun을 찾을 수 없습니다.")
     if spec.key == "grok" and "node_modules" in _shim_target(status.executable).parts:
         # 커뮤니티 grok-cli 등 npm 패키지도 grok 명령을 설치하므로 Grok Build의 자체 업데이트를 실행하지 않음.
-        return None, "npm 패키지로 설치된 grok 명령은 Grok Build가 아니므로 업데이트하지 않습니다."
+        return None, tr("The grok command installed from an npm package is not Grok Build, so it is not updated.",
+                        "npm 패키지로 설치된 grok 명령은 Grok Build가 아니므로 업데이트하지 않습니다.")
     if spec.key == "codex" and status.executable.resolve().is_relative_to((_codex_packages(home) / "standalone").resolve()):
         # 공식 설치 스크립트 설치는 codex update가 같은 스크립트를 비대화형으로 다시 실행하여 갱신함.
         argv = (str(status.executable), "update")
@@ -2052,8 +2101,9 @@ def update_command(status: AgentStatus, *, home: Path | None = None) -> tuple[Up
         command = _package_update(status.executable, packages[spec.key])
         if command:
             return command, ""
-        return None, f"{spec.name} 설치 경로({status.executable.resolve()})에서 지원하는 업데이트 방식(npm/Bun/Homebrew)을 판별하지 못했습니다."
-    return None, "이 도구는 설치 방식별 업데이트가 달라 자동 업데이트를 지원하지 않습니다."
+        return None, _unknown_update_method(spec.name, status.executable.resolve(), "npm/Bun/Homebrew")
+    return None, tr("Automatic update is not supported because this tool updates differently per install method.",
+                    "이 도구는 설치 방식별 업데이트가 달라 자동 업데이트를 지원하지 않습니다.")
 
 
 async def _kill_update_tree(process: asyncio.subprocess.Process) -> None:
@@ -2128,12 +2178,14 @@ async def run_update(
     except asyncio.TimeoutError:
         if process is not None:
             await _kill_update_tree(process)
-        message = f"명령 실행 제한 시간({timeout:g}초)을 초과하여 중단했습니다. 변경 사항은 롤백되지 않으므로 설치 상태를 확인해 주세요."
+        message = tr(f"Stopped after exceeding the command time limit ({timeout:g}s). Changes are not rolled back, "
+                     "so check the installation state.",
+                     f"명령 실행 제한 시간({timeout:g}초)을 초과하여 중단했습니다. 변경 사항은 롤백되지 않으므로 설치 상태를 확인해 주세요.")
         if on_output is not None:
             on_output(message)
         return CommandResult(124, message)
     except OSError as error:
-        message = f"명령을 실행하지 못했습니다: {error}"
+        message = tr(f"Failed to run the command: {error}", f"명령을 실행하지 못했습니다: {error}")
         if on_output is not None:
             on_output(message)
         return CommandResult(127, message)

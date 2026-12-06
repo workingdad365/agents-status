@@ -7,6 +7,7 @@ import re
 from typing import Mapping, Sequence
 
 from .core import AgentStatus, StatusKind
+from .i18n import tr
 from .instructions import SyncResult, _atomic_write
 
 
@@ -109,7 +110,7 @@ def apply_defaults(
         if key in json_defaults:
             path, settings = json_defaults[key]
             if status.status != StatusKind.INSTALLED:
-                results.append(SyncResult(status.spec.name, path, "skip", "미설치"))
+                results.append(SyncResult(status.spec.name, path, "skip", tr("not installed", "미설치")))
                 continue
             try:
                 try:
@@ -117,9 +118,10 @@ def apply_defaults(
                 except FileNotFoundError:
                     content = {}
                 if not isinstance(content, dict):
-                    raise ValueError("설정 파일의 최상위 값이 JSON 객체가 아님")
+                    raise ValueError(tr("top-level value of the settings file is not a JSON object",
+                                        "설정 파일의 최상위 값이 JSON 객체가 아님"))
                 if not _add_missing(content, settings):
-                    results.append(SyncResult(status.spec.name, path, "skip", "기존 설정 보존"))
+                    results.append(SyncResult(status.spec.name, path, "skip", tr("existing settings kept", "기존 설정 보존")))
                     continue
                 _atomic_write(path, (json.dumps(content, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
                 results.append(SyncResult(status.spec.name, path, "write"))
@@ -128,7 +130,7 @@ def apply_defaults(
         elif key in yaml_defaults:
             path, settings = yaml_defaults[key]
             if status.status != StatusKind.INSTALLED:
-                results.append(SyncResult(status.spec.name, path, "skip", "미설치"))
+                results.append(SyncResult(status.spec.name, path, "skip", tr("not installed", "미설치")))
                 continue
             try:
                 try:
@@ -137,7 +139,7 @@ def apply_defaults(
                     text = ""
                 updated, changed = _add_missing_yaml(text, settings)
                 if not changed:
-                    results.append(SyncResult(status.spec.name, path, "skip", "기존 설정 보존"))
+                    results.append(SyncResult(status.spec.name, path, "skip", tr("existing settings kept", "기존 설정 보존")))
                     continue
                 _atomic_write(path, updated.encode("utf-8"))
                 results.append(SyncResult(status.spec.name, path, "write"))

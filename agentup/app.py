@@ -13,7 +13,7 @@ from rich.cells import get_character_cell_size
 from rich.text import Text
 from textual import events, on, work
 from textual.app import App, ComposeResult, SuspendNotSupported
-from textual.binding import Binding
+from textual.binding import Binding, BindingsMap
 from textual.containers import Horizontal, Vertical
 from textual.content import Content
 from textual.geometry import Offset
@@ -32,14 +32,15 @@ from .self_update import (
 )
 from .core import (
     AGENTS, AgentSpec, AgentStatus, StatusKind, UpdateCommand, UninstallPlan, config_paths,
-    install_command, scan_agents, run_uninstall, run_update, uninstall_plan, update_command,
+    install_command, scan_agents, run_uninstall, run_update, uninstall_plan, update_command, version_failed,
 )
 from .instructions import (
     bundled_instructions_path, default_instructions_path, instructions_fingerprint,
     restore_bundled_instructions, sync_instructions, user_instructions_path,
 )
 from .defaults import apply_defaults
-from .latest import LOOKUP_FAILED, is_outdated, latest_versions
+from .i18n import language, load_language, set_language, tr
+from .latest import is_outdated, latest_versions
 from .settings import migrate_legacy_config
 
 
@@ -170,18 +171,19 @@ class ConfirmUpdate(ModalScreen[bool]):
     ConfirmUpdate Button { margin-left: 1; }
     """
 
-    def __init__(self, name: str, command: str, operation: str = "업데이트") -> None:
+    def __init__(self, name: str, command: str, operation: str | None = None) -> None:
         super().__init__()
         self.agent_name = name
         self.command = command
-        self.operation = operation
+        self.operation = operation or tr("Update", "업데이트")
 
     def compose(self) -> ComposeResult:
         with Vertical():
-            yield Label(f"[b]{self.agent_name}[/b]을(를) {self.operation}하시겠습니까?")
+            yield Label(tr(f"{self.operation} [b]{self.agent_name}[/b]?",
+                           f"[b]{self.agent_name}[/b]을(를) {self.operation}하시겠습니까?"))
             yield Static(f"[dim]$ {self.command}[/dim]")
             with Horizontal():
-                yield Button("취소", id="cancel")
+                yield Button(tr("Cancel", "취소"), id="cancel")
                 yield Button(self.operation, id="confirm", variant="primary")
 
     @on(Button.Pressed, "#cancel")
@@ -200,7 +202,7 @@ class ConfirmAppUpdate(ModalScreen[bool]):
     ConfirmAppUpdate Horizontal { height: auto; align-horizontal: right; margin-top: 1; }
     ConfirmAppUpdate Button { margin-left: 1; }
     """
-    BINDINGS = [Binding("escape", "cancel", "취소", show=False)]
+    BINDINGS = [Binding("escape", "cancel", "Cancel", show=False)]
 
     def __init__(self, release: Release) -> None:
         super().__init__()
@@ -209,11 +211,12 @@ class ConfirmAppUpdate(ModalScreen[bool]):
     def compose(self) -> ComposeResult:
         with Vertical():
             yield Label(f"agentup {__version__} → {self.release.version}")
-            yield Static(Text(f"릴리스 노트: {self.release.notes_url}"))
-            yield Static("다운로드와 검증을 마치면 앱을 종료하고 새 버전으로 다시 시작합니다.")
+            yield Static(Text(tr(f"Release notes: {self.release.notes_url}", f"릴리스 노트: {self.release.notes_url}")))
+            yield Static(tr("After the download is verified, the app quits and restarts with the new version.",
+                            "다운로드와 검증을 마치면 앱을 종료하고 새 버전으로 다시 시작합니다."))
             with Horizontal():
-                yield Button("나중에", id="later")
-                yield Button("업데이트 후 재시작", id="apply", variant="primary")
+                yield Button(tr("Later", "나중에"), id="later")
+                yield Button(tr("Update and Restart", "업데이트 후 재시작"), id="apply", variant="primary")
 
     @on(Button.Pressed, "#later")
     def action_cancel(self) -> None:
@@ -225,18 +228,19 @@ class ConfirmAppUpdate(ModalScreen[bool]):
 
 
 class ConfirmQuit(ConfirmUpdate):
-    BINDINGS = [Binding("escape", "keep_running", "계속 실행", show=False)]
+    BINDINGS = [Binding("escape", "keep_running", "Keep running", show=False)]
 
     def __init__(self) -> None:
-        super().__init__("진행 중인 작업", "", "중단 후 종료")
+        super().__init__(tr("Running task", "진행 중인 작업"), "", tr("Stop and Quit", "중단 후 종료"))
 
     def compose(self) -> ComposeResult:
         with Vertical():
-            yield Label("작업이 진행 중입니다. 중단하고 종료하시겠습니까?")
-            yield Static("이미 적용된 변경은 롤백되지 않습니다.\n업데이트 중단 시 설치 상태를 별도로 확인해야 합니다.")
+            yield Label(tr("A task is running. Stop it and quit?", "작업이 진행 중입니다. 중단하고 종료하시겠습니까?"))
+            yield Static(tr("Changes already applied are not rolled back.\nIf an update is stopped, check the installation state separately.",
+                            "이미 적용된 변경은 롤백되지 않습니다.\n업데이트 중단 시 설치 상태를 별도로 확인해야 합니다."))
             with Horizontal():
-                yield Button("계속 실행", id="cancel", variant="primary")
-                yield Button("중단 후 종료", id="confirm", variant="error")
+                yield Button(tr("Keep Running", "계속 실행"), id="cancel", variant="primary")
+                yield Button(self.operation, id="confirm", variant="error")
 
     def action_keep_running(self) -> None:
         self.dismiss(False)
@@ -250,9 +254,9 @@ class ConfirmDelete(ModalScreen[bool | None]):
     ConfirmDelete Button { margin-left: 1; }
     """
     BINDINGS = [
-        Binding("y,Y", "answer(True)", "설정 삭제", show=False),
-        Binding("n,N", "answer(False)", "설정 보존", show=False),
-        Binding("escape", "cancel", "취소", show=False),
+        Binding("y,Y", "answer(True)", "Delete settings", show=False),
+        Binding("n,N", "answer(False)", "Keep settings", show=False),
+        Binding("escape", "cancel", "Cancel", show=False),
     ]
 
     def __init__(self, status: AgentStatus, plan: UninstallPlan) -> None:
@@ -262,18 +266,20 @@ class ConfirmDelete(ModalScreen[bool | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical():
-            yield Label(f"[b]{self.status.spec.name}[/b] 삭제 시 설정도 삭제하시겠습니까? (Y/N)")
+            yield Label(tr(f"Also delete the settings when deleting [b]{self.status.spec.name}[/b]? (Y/N)",
+                           f"[b]{self.status.spec.name}[/b] 삭제 시 설정도 삭제하시겠습니까? (Y/N)"))
             yield Static(self.plan.display, markup=False)
             for note in self.plan.notes:
-                yield Static(f"안내: {note}", markup=False)
-            yield Static("Y: 아래 설정·인증·사용 기록까지 삭제\n" + "\n".join(map(str, config_paths(self.status.spec))), markup=False)
+                yield Static(tr(f"Note: {note}", f"안내: {note}"), markup=False)
+            yield Static(tr("Y: also delete the settings, credentials and history below\n", "Y: 아래 설정·인증·사용 기록까지 삭제\n")
+                         + "\n".join(map(str, config_paths(self.status.spec))), markup=False)
             if self.status.spec.key in ("pi", "pi-bolt"):
-                yield Static("Pi와 Pi-Bolt는 위 설정을 공유합니다.")
-            yield Static("N: 설정을 보존하고 프로그램만 삭제")
+                yield Static(tr("Pi and Pi-Bolt share the settings above.", "Pi와 Pi-Bolt는 위 설정을 공유합니다."))
+            yield Static(tr("N: keep the settings and delete only the program", "N: 설정을 보존하고 프로그램만 삭제"))
             with Horizontal():
-                yield Button("취소", id="cancel-delete")
-                yield Button("N · 설정 보존", id="keep-config", variant="primary")
-                yield Button("Y · 설정 삭제", id="delete-config", variant="error")
+                yield Button(tr("Cancel", "취소"), id="cancel-delete")
+                yield Button(tr("N · Keep Settings", "N · 설정 보존"), id="keep-config", variant="primary")
+                yield Button(tr("Y · Delete Settings", "Y · 설정 삭제"), id="delete-config", variant="error")
 
     def action_answer(self, delete_config: bool) -> None:
         self.dismiss(delete_config)
@@ -299,8 +305,29 @@ def platform_name() -> str:
     return {"Windows": "Windows", "Darwin": "macOS"}.get(system, system or "unknown")
 
 
+def app_title() -> str:
+    return tr("AI Coding Agent Status and Install Manager", "AI 코딩 에이전트 상태 조회 및 설치 관리")
+
+
+def key_bindings() -> list[Binding]:
+    """현재 언어로 설명을 붙인 단축키. 한글 자판 상태의 같은 자리 키도 함께 처리함."""
+    refresh, update, quit_ = tr("Refresh", "새로고침"), tr("Update", "업데이트"), tr("Quit", "종료")
+    # 언어 전환 키의 설명은 전환될 언어 이름으로 표시함.
+    switch = tr("한국어", "English")
+    return [
+        Binding("r", "refresh", refresh),
+        Binding("R,ㄱ", "refresh", refresh, show=False),
+        Binding("u", "update", update),
+        Binding("U,ㅕ", "update", update, show=False),
+        Binding("l", "toggle_language", switch),
+        Binding("L,ㅣ", "toggle_language", switch, show=False),
+        Binding("q", "quit", quit_),
+        Binding("Q,ㅂ", "quit", quit_, show=False),
+    ]
+
+
 class AgentUpApp(App[None]):
-    TITLE = "AI 코딩 에이전트 상태 조회 및 설치 관리"
+    TITLE = "AI Coding Agent Status and Install Manager"
     SUB_TITLE = platform_name()
     CSS = """
     Screen { layout: vertical; }
@@ -309,7 +336,8 @@ class AgentUpApp(App[None]):
     #app-version { dock: right; width: auto; padding: 0 1; content-align: right middle; height: 100%; }
     #self-update-bar { height: 3; padding: 0 1; }
     #self-update-status { width: 1fr; height: 3; content-align: left middle; color: $text-muted; }
-    #self-update { width: auto; min-width: 0; height: 3; border: round $primary; padding: 0 1; }
+    #self-update, #language { width: auto; min-width: 0; height: 3; border: round $primary; padding: 0 1; }
+    #language { margin-left: 1; }
     #summary { height: 3; padding: 1 2; background: $boost; }
     DataTable { height: 1fr; }
     #actions { height: 3; padding: 0 1; overflow-x: auto; scrollbar-size-horizontal: 0; }
@@ -317,10 +345,10 @@ class AgentUpApp(App[None]):
     #actions #update { width: 14; }
     #actions #update, #actions #update-all { color: $accent; border: round $accent; }
     #actions #delete { color: $error; border: round $error; }
-    #actions Button:hover, #self-update:hover { border: round $accent; }
-    #actions Button:focus, #self-update:focus { border: double $accent; }
+    #actions Button:hover, #self-update:hover, #language:hover { border: round $accent; }
+    #actions Button:focus, #self-update:focus, #language:focus { border: double $accent; }
     #actions Button:disabled, #actions #update:disabled, #actions #update-all:disabled,
-    #actions #delete:disabled, #self-update:disabled { border: round $primary; }
+    #actions #delete:disabled, #self-update:disabled, #language:disabled { border: round $primary; }
     #action-status { height: 1; padding: 0 1; }
     #overwrite-instructions { height: 1; margin: 0 1; }
     #instructions-source { width: 100%; height: auto; padding: 0 1; content-align: left top; color: $text-muted; }
@@ -328,17 +356,12 @@ class AgentUpApp(App[None]):
     #activity { width: 1fr; height: 1; color: $text-muted; }
     RichLog { height: 9; border-top: solid $accent; padding: 0 1; }
     """
-    BINDINGS = [
-        ("r", "refresh", "새로고침"),
-        Binding("R,ㄱ", "refresh", "새로고침", show=False),
-        ("u", "update", "업데이트"),
-        Binding("U,ㅕ", "update", "업데이트", show=False),
-        ("q", "quit", "종료"),
-        Binding("Q,ㅂ", "quit", "종료", show=False),
-    ]
+    BINDINGS = key_bindings()
 
     def __init__(self, instructions_source: Path | None = None) -> None:
         super().__init__()
+        self.title = app_title()
+        self._apply_bindings()
         self.statuses: list[AgentStatus] = []
         self._updated_agents: set[str] = set()
         self._update_versions: dict[str, str] = {}
@@ -349,6 +372,7 @@ class AgentUpApp(App[None]):
         self.available_release: Release | None = None
         self.prepared_update: PreparedUpdate | None = None
         self._checking_release = False
+        self._release_state: str | None = None
         self._preparing_update = False
         self._custom_instructions_source = instructions_source is not None
         self.instructions_source = (instructions_source if instructions_source is not None else default_instructions_path()).expanduser().resolve()
@@ -356,26 +380,21 @@ class AgentUpApp(App[None]):
     def compose(self) -> ComposeResult:
         with Header():
             yield Label(f"v{__version__}", id="app-version")
-        yield Static("에이전트 정보를 조회하는 중입니다…", id="summary")
+        yield Static(self._loading_text(), id="summary")
         with Horizontal(id="self-update-bar"):
             yield Label("", id="self-update-status")
-            yield Button("앱 업데이트 확인", id="self-update")
+            yield Button(tr("Check for App Update", "앱 업데이트 확인"), id="self-update")
+            yield Button(tr("한국어", "English"), id="language", tooltip=self._language_tooltip())
         yield AgentTable(id="agents", cursor_type="row", zebra_stripes=True)
         with Horizontal(id="actions"):
-            yield Button("새로고침", id="refresh", variant="default")
-            yield Button("업데이트", id="update")
-            yield Button("전체 업데이트", id="update-all")
-            yield Button("삭제", id="delete")
-            yield Button("지침 편집", id="edit-instructions")
-            yield Button("지침 동기화", id="sync")
-            yield Button("지침 전체 동기화", id="sync-all")
-            yield Button("기본 설정 적용", id="apply-defaults")
+            for button_id, label in self._action_labels().items():
+                yield Button(label, id=button_id)
         yield CheckmarkCheckbox(
-            "동기화 시 배포 지침으로 편집본 덮어쓰기", id="overwrite-instructions",
+            self._overwrite_label(), id="overwrite-instructions",
             compact=True, disabled=self._custom_instructions_source,
-            tooltip="현재 앱에 포함된 지침으로 사용자 편집본을 교체함. --instructions 사용 시 적용하지 않음.",
+            tooltip=self._overwrite_tooltip(),
         )
-        yield Static(Text(f"공통 지침 위치: {self.instructions_source}", overflow="fold", no_wrap=False), id="instructions-source")
+        yield Static(self._instructions_source_text(), id="instructions-source")
         with Horizontal(id="action-status"):
             yield LoadingIndicator(id="progress")
             yield Label("", id="activity")
@@ -386,11 +405,119 @@ class AgentUpApp(App[None]):
         for widget in self.screen.walk_children(Widget):
             widget.ALLOW_SELECT = isinstance(widget, SelectableRichLog)
         table = self.query_one(DataTable)
-        table.add_columns("상태", "에이전트", "버전", "최신", "프로바이더", "실행 파일")
+        table.add_columns(*self._column_labels())
         acknowledge_startup()
         self.load_statuses()
         if installation_root() is not None:
             self.check_app_release()
+
+    def _loading_text(self) -> str:
+        return tr("Looking up agent information…", "에이전트 정보를 조회하는 중입니다…")
+
+    @staticmethod
+    def _language_tooltip() -> str:
+        return tr("Switch the display language to Korean (saved for next start)", "표시 언어를 영어로 전환함(다음 실행에도 유지)")
+
+    @staticmethod
+    def _action_labels() -> dict[str, str]:
+        return {
+            "refresh": tr("Refresh", "새로고침"),
+            "update": tr("Update", "업데이트"),
+            "update-all": tr("Update All", "전체 업데이트"),
+            "delete": tr("Delete", "삭제"),
+            "edit-instructions": tr("Edit Instructions", "지침 편집"),
+            "sync": tr("Sync", "지침 동기화"),
+            "sync-all": tr("Sync All", "지침 전체 동기화"),
+            "apply-defaults": tr("Apply Defaults", "기본 설정 적용"),
+        }
+
+    @staticmethod
+    def _overwrite_label() -> str:
+        return tr("Overwrite edits with the bundled instructions when syncing", "동기화 시 배포 지침으로 편집본 덮어쓰기")
+
+    @staticmethod
+    def _overwrite_tooltip() -> str:
+        return tr("Replaces your edited copy with the instructions bundled in this app. Not applied with --instructions.",
+                  "현재 앱에 포함된 지침으로 사용자 편집본을 교체함. --instructions 사용 시 적용하지 않음.")
+
+    def _instructions_source_text(self) -> Text:
+        return Text(tr(f"Instructions source: {self.instructions_source}", f"공통 지침 위치: {self.instructions_source}"),
+                    overflow="fold", no_wrap=False)
+
+    @staticmethod
+    def _column_labels() -> tuple[str, ...]:
+        return (
+            tr("Status", "상태"), tr("Agent", "에이전트"), tr("Version", "버전"),
+            tr("Latest", "최신"), tr("Provider", "프로바이더"), tr("Executable", "실행 파일"),
+        )
+
+    def _apply_bindings(self) -> None:
+        """클래스에 병합된 기본 단축키(App 기본값 포함)에 현재 언어의 설명을 덮어씀."""
+        bindings = self._merged_bindings.copy()
+        bindings.key_to_bindings.update(BindingsMap(key_bindings()).key_to_bindings)
+        self._bindings = bindings
+
+    def _render_release_status(self) -> None:
+        state = self._release_state
+        release = self.available_release
+        if state == "checking":
+            text = tr("Checking for a new app version…", "앱 새 버전 확인 중…")
+        elif state == "available" and release is not None:
+            text = tr(f"New version {release.version} available", f"새 버전 {release.version} 사용 가능")
+        elif state == "current":
+            text = tr(f"Current version {__version__}", f"현재 버전 {__version__}")
+        elif state == "failed":
+            text = tr("Cannot check for app updates · all other features still work.",
+                      "앱 업데이트 확인 불가 · 현재 기능은 계속 사용할 수 있습니다.")
+        else:
+            text = ""
+        self.query_one("#self-update-status", Label).update(text)
+        self.query_one("#self-update", Button).label = (
+            tr("Update App", "앱 업데이트") if release is not None else tr("Check for App Update", "앱 업데이트 확인")
+        )
+
+    def _apply_language(self) -> None:
+        """현재 언어로 화면 문구와 단축키 설명을 다시 표시함. 로그는 기존 내용을 유지함."""
+        self.title = app_title()
+        self._apply_bindings()
+        self.refresh_bindings()
+        for button_id, label in self._action_labels().items():
+            self.query_one(f"#{button_id}", Button).label = label
+        language_button = self.query_one("#language", Button)
+        language_button.label = tr("한국어", "English")
+        language_button.tooltip = self._language_tooltip()
+        checkbox = self.query_one("#overwrite-instructions", Checkbox)
+        checkbox.label = self._overwrite_label()
+        checkbox.tooltip = self._overwrite_tooltip()
+        self.query_one("#instructions-source", Static).update(self._instructions_source_text())
+        self._render_release_status()
+        table = self.query_one(DataTable)
+        selected_key = table.coordinate_to_cell_key(table.cursor_coordinate).row_key if table.row_count else None
+        table.clear(columns=True)
+        table.add_columns(*self._column_labels())
+        if self.statuses:
+            self._render_table()
+            if selected_key in table.rows:
+                table.move_cursor(row=table.get_row_index(selected_key))
+        else:
+            self.query_one("#summary", Static).update(self._loading_text())
+        self._set_buttons(self.busy)
+
+    @on(Button.Pressed, "#language")
+    def language_pressed(self) -> None:
+        self.action_toggle_language()
+
+    def action_toggle_language(self) -> None:
+        if self.busy:
+            return
+        try:
+            set_language("ko" if language() == "en" else "en")
+        except OSError as error:
+            self.notify(tr(f"Could not save the language setting: {error}", f"언어 설정을 저장하지 못했습니다: {error}"),
+                        severity="warning", timeout=8)
+        self._apply_language()
+        # 프로바이더 주석 등 조회 결과에 포함된 문구도 새 언어로 다시 조회함.
+        self.load_statuses()
 
     @on(events.TextSelected)
     def copy_selection(self) -> None:
@@ -403,7 +530,7 @@ class AgentUpApp(App[None]):
                 self.copy_macos_selection(text)
                 return
             self.copy_to_clipboard(text)
-            self.notify("선택한 텍스트를 클립보드에 복사했습니다.", timeout=2)
+            self.notify(tr("Copied the selected text to the clipboard.", "선택한 텍스트를 클립보드에 복사했습니다."), timeout=2)
 
     @work(group="clipboard", exclusive=True)
     async def copy_macos_selection(self, text: str) -> None:
@@ -413,9 +540,9 @@ class AgentUpApp(App[None]):
                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True, timeout=5,
             )
         except (OSError, subprocess.SubprocessError) as error:
-            self.notify(f"클립보드 복사에 실패했습니다: {error}", severity="error")
+            self.notify(tr(f"Failed to copy to the clipboard: {error}", f"클립보드 복사에 실패했습니다: {error}"), severity="error")
         else:
-            self.notify("선택한 텍스트를 클립보드에 복사했습니다.", timeout=2)
+            self.notify(tr("Copied the selected text to the clipboard.", "선택한 텍스트를 클립보드에 복사했습니다."), timeout=2)
 
     @on(AgentTable.OpenRelease)
     def release_requested(self, event: AgentTable.OpenRelease) -> None:
@@ -426,7 +553,8 @@ class AgentUpApp(App[None]):
         try:
             await asyncio.to_thread(open_release_page, key)
         except (OSError, subprocess.TimeoutExpired, webbrowser.Error) as error:
-            self.notify(f"{error}\n{RELEASE_PAGES[key]}", title="브라우저 실행 실패", severity="error", timeout=8)
+            self.notify(f"{error}\n{RELEASE_PAGES[key]}", title=tr("Failed to open browser", "브라우저 실행 실패"),
+                        severity="error", timeout=8)
 
     @work(exclusive=True, group="scan")
     async def load_statuses(self, refresh_latest: bool = False) -> None:
@@ -442,8 +570,8 @@ class AgentUpApp(App[None]):
             for status in self.statuses:
                 previous = self._update_versions.get(status.spec.key)
                 if (status.status == StatusKind.INSTALLED
-                        and previous not in (None, "", "-", "조회 실패")
-                        and status.version not in ("", "-", "조회 실패")
+                        and previous not in (None, "", "-", version_failed())
+                        and status.version not in ("", "-", version_failed())
                         and status.version != previous):
                     self._updated_agents.add(status.spec.key)
             self._update_versions.clear()
@@ -457,14 +585,17 @@ class AgentUpApp(App[None]):
                 return
             self._render_table()
             if errors:
-                log.write(Text(f"최신 버전 확인 실패 {len(errors)}건: {errors[0]}"))
+                log.write(Text(tr(f"Latest version check failed for {len(errors)} source(s): {errors[0]}",
+                                  f"최신 버전 확인 실패 {len(errors)}건: {errors[0]}")))
             for status in self.statuses:
                 if status.spec.key in attempted and is_outdated(status, self.latest.get(status.spec.key)):
-                    log.write(Text(
-                        f"{status.spec.name}: 업데이트 후에도 최신 버전({self.latest[status.spec.key]})보다 낮음. "
-                        f"현재 {status.version}"
-                    ))
-            log.write("[green]상태 조회를 완료했습니다.[/green]")
+                    latest = self.latest[status.spec.key]
+                    log.write(Text(tr(
+                        f"{status.spec.name}: still older than the latest version ({latest}) after the update. "
+                        f"Current {status.version}",
+                        f"{status.spec.name}: 업데이트 후에도 최신 버전({latest})보다 낮음. 현재 {status.version}",
+                    )))
+            log.write(tr("[green]Status lookup completed.[/green]", "[green]상태 조회를 완료했습니다.[/green]"))
         finally:
             self.busy = False
             if self.is_running:
@@ -485,7 +616,7 @@ class AgentUpApp(App[None]):
             updated = status.status == StatusKind.INSTALLED and status.spec.key in self._updated_agents
             available = is_outdated(status, self.latest.get(status.spec.key)) is True
             outdated += available
-            label = "업데이트 가능" if available else "갱신됨" if updated else status.status
+            label = tr("Update available", "업데이트 가능") if available else tr("Updated", "갱신됨") if updated else status.status.label
             color = "magenta" if available else "cyan" if updated else colors[status.status]
             table.add_row(
                 f"[{color}]{label}[/{color}]",
@@ -496,21 +627,21 @@ class AgentUpApp(App[None]):
             table.move_cursor(row=table.get_row_index(selected_key))
         counts = {kind: sum(item.status == kind for item in self.statuses) for kind in StatusKind}
         self.query_one("#summary", Static).update(
-            f"[b]합계 {len(self.statuses)}개[/b]  "
-            f"[green]설치 {counts[StatusKind.INSTALLED]}[/green]  "
-            + (f"[magenta]업데이트 가능 {outdated}[/magenta]  " if outdated else "")
-            + f"[yellow]설정만 {counts[StatusKind.CONFIG_ONLY]}[/yellow]  "
-            f"[dim]미설치 {counts[StatusKind.MISSING]}[/dim]"
+            tr(f"[b]Total {len(self.statuses)}[/b]  ", f"[b]합계 {len(self.statuses)}개[/b]  ")
+            + f"[green]{tr('Installed', '설치')} {counts[StatusKind.INSTALLED]}[/green]  "
+            + (f"[magenta]{tr('Updates available', '업데이트 가능')} {outdated}[/magenta]  " if outdated else "")
+            + f"[yellow]{StatusKind.CONFIG_ONLY.label} {counts[StatusKind.CONFIG_ONLY]}[/yellow]  "
+            f"[dim]{StatusKind.MISSING.label} {counts[StatusKind.MISSING]}[/dim]"
         )
 
     def _latest_label(self, status: AgentStatus) -> str:
         if status.status != StatusKind.INSTALLED:
             return "-"
         if self._checking_latest:
-            return "확인 중…"
+            return tr("Checking…", "확인 중…")
         if status.spec.key not in self.latest:
             return "-"
-        return self.latest[status.spec.key] or LOOKUP_FAILED
+        return self.latest[status.spec.key] or tr("Check failed", "확인 실패")
 
     def _update_needed(self, status: AgentStatus) -> bool:
         """최신 버전이 확인된 에이전트만 제외하며 판단할 수 없으면 업데이트를 허용함."""
@@ -526,9 +657,8 @@ class AgentUpApp(App[None]):
     def _set_buttons(self, disabled: bool) -> None:
         self.query_one("#refresh", Button).disabled = disabled
         status = self._selected()
-        operation = "설치" if status and status.status != StatusKind.INSTALLED else "업데이트"
         button = self.query_one("#update", Button)
-        button.label = operation
+        button.label = tr("Install", "설치") if status and status.status != StatusKind.INSTALLED else tr("Update", "업데이트")
         button.disabled = disabled or status is None or not self._update_needed(status)
         self.query_one("#update-all", Button).disabled = disabled or not any(
             is_outdated(item, self.latest.get(item.spec.key)) is True for item in self.statuses
@@ -540,29 +670,29 @@ class AgentUpApp(App[None]):
         self.query_one("#edit-instructions", Button).disabled = disabled
         self.query_one("#overwrite-instructions", Checkbox).disabled = disabled or self._custom_instructions_source
         self.query_one("#self-update", Button).disabled = disabled or self._checking_release
+        self.query_one("#language", Button).disabled = disabled
 
     @work(exclusive=True, group="release-check")
     async def check_app_release(self) -> None:
         self._checking_release = True
         self.query_one("#self-update", Button).disabled = True
-        status = self.query_one("#self-update-status", Label)
-        status.update("앱 새 버전 확인 중…")
+        self._release_state = "checking"
+        self._render_release_status()
         try:
             self.available_release = await asyncio.to_thread(check_for_update)
             if not self.is_running:
                 return
+            self._release_state = "current" if self.available_release is None else "available"
+            self._render_release_status()
             if self.available_release is not None:
-                status.update(f"새 버전 {self.available_release.version} 사용 가능")
-                self.query_one("#self-update", Button).label = "앱 업데이트"
-                self.notify(f"agentup {self.available_release.version} 업데이트가 있습니다.", timeout=8)
-            else:
-                status.update(f"현재 버전 {__version__}")
-                self.query_one("#self-update", Button).label = "앱 업데이트 확인"
+                version = self.available_release.version
+                self.notify(tr(f"agentup {version} is available.", f"agentup {version} 업데이트가 있습니다."), timeout=8)
         except (UpdateError, OSError, ValueError) as error:
             if not self.is_running:
                 return
-            status.update("앱 업데이트 확인 불가 · 현재 기능은 계속 사용할 수 있습니다.")
-            self.query_one("#log", RichLog).write(Text(f"앱 업데이트 확인 실패: {error}"))
+            self._release_state = "failed"
+            self._render_release_status()
+            self.query_one("#log", RichLog).write(Text(tr(f"App update check failed: {error}", f"앱 업데이트 확인 실패: {error}")))
         finally:
             self._checking_release = False
             if self.is_running:
@@ -577,8 +707,9 @@ class AgentUpApp(App[None]):
             return
         if installation_root() is None:
             self.notify(
-                "소스·uv 설치는 자체 업데이트하지 않습니다. README의 릴리스 설치 전환 절차를 사용해 주세요.",
-                title="릴리스 설치 필요", severity="warning", timeout=10,
+                tr("Source/uv installs do not update themselves. Use the release install migration steps in the README.",
+                   "소스·uv 설치는 자체 업데이트하지 않습니다. README의 릴리스 설치 전환 절차를 사용해 주세요."),
+                title=tr("Release install required", "릴리스 설치 필요"), severity="warning", timeout=10,
             )
             return
         release = self.available_release
@@ -595,12 +726,13 @@ class AgentUpApp(App[None]):
     @work(exclusive=True, group="self-update")
     async def prepare_app_update(self, release: Release) -> None:
         self.query_one("#progress", LoadingIndicator).styles.display = "block"
-        self.query_one("#activity", Label).update("앱 업데이트 다운로드 및 검증 중…")
+        self.query_one("#activity", Label).update(tr("Downloading and verifying the app update…", "앱 업데이트 다운로드 및 검증 중…"))
         try:
             self.prepared_update = await asyncio.to_thread(prepare_update, release)
         except (UpdateError, OSError, ValueError) as error:
-            self.query_one("#log", RichLog).write(Text(f"앱 업데이트 실패: {error}"))
-            self.notify("앱 업데이트에 실패했습니다. 기존 버전을 유지합니다.", severity="error", timeout=8)
+            self.query_one("#log", RichLog).write(Text(tr(f"App update failed: {error}", f"앱 업데이트 실패: {error}")))
+            self.notify(tr("The app update failed. Keeping the current version.", "앱 업데이트에 실패했습니다. 기존 버전을 유지합니다."),
+                        severity="error", timeout=8)
         finally:
             self._preparing_update = False
             self.busy = False
@@ -623,9 +755,7 @@ class AgentUpApp(App[None]):
 
     def _set_instructions_source(self, source: Path) -> None:
         self.instructions_source = source.expanduser().resolve()
-        self.query_one("#instructions-source", Static).update(
-            Text(f"공통 지침 위치: {self.instructions_source}", overflow="fold", no_wrap=False)
-        )
+        self.query_one("#instructions-source", Static).update(self._instructions_source_text())
 
     @on(Button.Pressed, "#edit-instructions")
     def edit_instructions_pressed(self) -> None:
@@ -634,7 +764,7 @@ class AgentUpApp(App[None]):
         candidates = ("edit", "notepad") if sys.platform == "win32" else ("nano", "vi")
         editor = next((path for name in candidates if (path := shutil.which(name))), None)
         if editor is None:
-            self.notify(f"편집기를 찾지 못했습니다: {', '.join(candidates)}", severity="error")
+            self.notify(tr(f"No editor found: {', '.join(candidates)}", f"편집기를 찾지 못했습니다: {', '.join(candidates)}"), severity="error")
             return
         self.busy = True
         self._set_buttons(True)
@@ -663,11 +793,12 @@ class AgentUpApp(App[None]):
             self.busy = False
             self._set_buttons(False)
         if error_message:
-            self.notify(f"지침 편집 처리 실패: {error_message}", severity="error")
+            self.notify(tr(f"Instructions editing failed: {error_message}", f"지침 편집 처리 실패: {error_message}"), severity="error")
         elif changed:
-            self.query_one("#log", RichLog).write("지침 내용이 변경됨. 저장한 내용을 적용하려면 지침 동기화 실행 필요.")
+            self.query_one("#log", RichLog).write(tr("Instructions changed. Run Sync to apply the saved content.",
+                                                   "지침 내용이 변경됨. 저장한 내용을 적용하려면 지침 동기화 실행 필요."))
         else:
-            self.query_one("#log", RichLog).write("지침 편집기를 닫음. 변경된 내용 없음.")
+            self.query_one("#log", RichLog).write(tr("Closed the instructions editor. No changes.", "지침 편집기를 닫음. 변경된 내용 없음."))
 
     @on(Button.Pressed, "#apply-defaults")
     def defaults_pressed(self) -> None:
@@ -680,7 +811,7 @@ class AgentUpApp(App[None]):
     async def apply_agent_defaults(self) -> None:
         log = self.query_one("#log", RichLog)
         self.query_one("#progress", LoadingIndicator).styles.display = "block"
-        self.query_one("#activity", Label).update("기본 설정 적용 중…")
+        self.query_one("#activity", Label).update(tr("Applying defaults…", "기본 설정 적용 중…"))
         try:
             results = await asyncio.to_thread(apply_defaults, tuple(self.statuses))
             for result in results:
@@ -689,7 +820,8 @@ class AgentUpApp(App[None]):
             written = sum(result.outcome == "write" for result in results)
             skipped = sum(result.outcome == "skip" for result in results)
             failed = sum(result.outcome == "error" for result in results)
-            summary = f"기본 설정 적용: {written}개 작성, {skipped}개 건너뜀, {failed}개 실패"
+            summary = tr(f"Apply defaults: {written} written, {skipped} skipped, {failed} failed",
+                         f"기본 설정 적용: {written}개 작성, {skipped}개 건너뜀, {failed}개 실패")
             log.write(Text(summary))
             self.notify(summary, severity="error" if failed else "information")
         finally:
@@ -707,14 +839,15 @@ class AgentUpApp(App[None]):
     async def sync_agents(self, specs: tuple[AgentSpec, ...]) -> None:
         log = self.query_one("#log", RichLog)
         self.query_one("#progress", LoadingIndicator).styles.display = "block"
-        self.query_one("#activity", Label).update("지침 동기화 진행 중…")
+        self.query_one("#activity", Label).update(tr("Syncing instructions…", "지침 동기화 진행 중…"))
         try:
             if not self._custom_instructions_source:
                 if self.query_one("#overwrite-instructions", Checkbox).value:
                     destination = await asyncio.to_thread(restore_bundled_instructions)
-                    log.write(Text(f"배포 지침으로 사용자 편집본 덮어씀: {destination}"))
+                    log.write(Text(tr(f"Overwrote the edited copy with the bundled instructions: {destination}",
+                                      f"배포 지침으로 사용자 편집본 덮어씀: {destination}")))
                 self._set_instructions_source(await asyncio.to_thread(default_instructions_path))
-            log.write(Text(f"지침 동기화 원본: {self.instructions_source}"))
+            log.write(Text(tr(f"Instructions sync source: {self.instructions_source}", f"지침 동기화 원본: {self.instructions_source}")))
             results = await asyncio.to_thread(sync_instructions, self.instructions_source, specs)
             for result in results:
                 detail = f" ({result.detail})" if result.detail else ""
@@ -722,12 +855,14 @@ class AgentUpApp(App[None]):
             written = sum(result.outcome in ("copy", "merge") for result in results)
             skipped = sum(result.outcome == "skip" for result in results)
             failed = sum(result.outcome == "error" for result in results)
-            summary = f"지침 동기화: {written}개 작성, {skipped}개 건너뜀, {failed}개 실패"
+            summary = tr(f"Instructions sync: {written} written, {skipped} skipped, {failed} failed",
+                         f"지침 동기화: {written}개 작성, {skipped}개 건너뜀, {failed}개 실패")
             log.write(Text(summary))
             self.notify(summary, severity="error" if failed else "information")
         except (OSError, UnicodeError, ValueError) as error:
-            log.write(Text(f"지침 동기화 실패: {error}"))
-            self.notify("지침 동기화에 실패했습니다. 원본 경로와 로그를 확인해 주세요.", severity="error")
+            log.write(Text(tr(f"Instructions sync failed: {error}", f"지침 동기화 실패: {error}")))
+            self.notify(tr("Instructions sync failed. Check the source path and the log.",
+                           "지침 동기화에 실패했습니다. 원본 경로와 로그를 확인해 주세요."), severity="error")
         finally:
             self.query_one("#progress", LoadingIndicator).styles.display = "none"
             self.query_one("#activity", Label).update("")
@@ -749,7 +884,7 @@ class AgentUpApp(App[None]):
         plan, reason = uninstall_plan(status)
         if plan is None:
             # 알림은 잠시 후 사라지므로 수동 삭제 안내 등 사유를 로그에도 남김.
-            self.query_one("#log", RichLog).write(Text(f"{status.spec.name} 삭제 안 함: {reason}"))
+            self.query_one("#log", RichLog).write(Text(tr(f"{status.spec.name} not deleted: {reason}", f"{status.spec.name} 삭제 안 함: {reason}")))
             self.notify(reason, title=status.spec.name, severity="warning", timeout=5)
             return
         self.push_screen(
@@ -762,9 +897,9 @@ class AgentUpApp(App[None]):
         self.busy = True
         self._set_buttons(True)
         log = self.query_one("#log", RichLog)
-        log.write(Text(f"{status.spec.name} 삭제: {plan.display}"))
+        log.write(Text(tr(f"Delete {status.spec.name}: {plan.display}", f"{status.spec.name} 삭제: {plan.display}")))
         self.query_one("#progress", LoadingIndicator).styles.display = "block"
-        self.query_one("#activity", Label).update(f"{status.spec.name} 삭제 진행 중…")
+        self.query_one("#activity", Label).update(tr(f"Deleting {status.spec.name}…", f"{status.spec.name} 삭제 진행 중…"))
         try:
             result = await run_uninstall(
                 plan, config_paths(status.spec) if delete_config else (),
@@ -773,11 +908,13 @@ class AgentUpApp(App[None]):
             log.write(Text(result.output))
             if result.returncode == 0:
                 for note in plan.notes:
-                    log.write(Text(f"안내: {note}"))
+                    log.write(Text(tr(f"Note: {note}", f"안내: {note}")))
             if result.returncode:
-                message = "삭제에 실패했습니다. 로그를 확인해 주세요."
+                message = tr("Delete failed. Check the log.", "삭제에 실패했습니다. 로그를 확인해 주세요.")
+            elif plan.notes:
+                message = tr("Delete completed. Check the notes in the log.", "삭제를 완료했습니다. 로그의 안내를 확인해 주세요.")
             else:
-                message = "삭제를 완료했습니다. 로그의 안내를 확인해 주세요." if plan.notes else "삭제를 완료했습니다."
+                message = tr("Delete completed.", "삭제를 완료했습니다.")
             self.notify(message, title=status.spec.name, severity="information" if result.returncode == 0 else "error")
         finally:
             self.query_one("#progress", LoadingIndicator).styles.display = "none"
@@ -797,7 +934,7 @@ class AgentUpApp(App[None]):
 
     async def action_quit(self) -> None:
         if self._preparing_update:
-            self.notify("앱 업데이트 검증이 끝날 때까지 기다려 주세요.", severity="warning")
+            self.notify(tr("Please wait until the app update is verified.", "앱 업데이트 검증이 끝날 때까지 기다려 주세요."), severity="warning")
             return
         if self._quitting or isinstance(self.screen, ConfirmQuit):
             return
@@ -817,7 +954,7 @@ class AgentUpApp(App[None]):
 
     def action_refresh(self) -> None:
         if not self.busy:
-            self.query_one("#log", RichLog).write("상태를 다시 조회합니다…")
+            self.query_one("#log", RichLog).write(tr("Looking up the status again…", "상태를 다시 조회합니다…"))
             self.load_statuses(refresh_latest=True)
 
     def action_update(self) -> None:
@@ -825,21 +962,22 @@ class AgentUpApp(App[None]):
             return
         status = self._selected()
         if status is None:
-            self.notify("에이전트를 선택해 주세요.", severity="warning")
+            self.notify(tr("Select an agent.", "에이전트를 선택해 주세요."), severity="warning")
             return
-        operation = "업데이트" if status.status == StatusKind.INSTALLED else "설치"
-        if operation == "업데이트" and not self._update_needed(status):
-            self.notify(f"이미 최신 버전입니다({self.latest[status.spec.key]}).", title=status.spec.name, timeout=5)
+        installed = status.status == StatusKind.INSTALLED
+        if installed and not self._update_needed(status):
+            latest = self.latest[status.spec.key]
+            self.notify(tr(f"Already up to date ({latest}).", f"이미 최신 버전입니다({latest})."), title=status.spec.name, timeout=5)
             return
-        command, reason = update_command(status) if operation == "업데이트" else install_command(status)
+        command, reason = update_command(status) if installed else install_command(status)
         if command is None:
             self.notify(reason, title=status.spec.name, severity="warning", timeout=5)
             return
-        if operation == "설치":
+        if not installed:
             self.update_agent(status, command)
             return
         self.push_screen(
-            ConfirmUpdate(status.spec.name, command.display, operation),
+            ConfirmUpdate(status.spec.name, command.display, tr("Update", "업데이트")),
             lambda confirmed: self.update_agent(status, command) if confirmed else None,
         )
 
@@ -872,22 +1010,22 @@ class AgentUpApp(App[None]):
                 log.write(Text(f"[{index}/{len(statuses)}] {status.spec.name}"))
                 if status.status != StatusKind.INSTALLED:
                     skipped += 1
-                    log.write(Text("건너뜀: 설치되지 않은 에이전트"))
+                    log.write(Text(tr("Skipped: agent not installed", "건너뜀: 설치되지 않은 에이전트")))
                     continue
                 outdated = is_outdated(status, self.latest.get(status.spec.key))
                 if outdated is not True:
                     skipped += 1
                     reason = (
-                        f"최신 버전 사용 중({self.latest[status.spec.key]})"
-                        if outdated is False else "업데이트 필요 여부를 확인할 수 없음"
+                        tr(f"already up to date ({self.latest[status.spec.key]})", f"최신 버전 사용 중({self.latest[status.spec.key]})")
+                        if outdated is False else tr("cannot determine whether an update is needed", "업데이트 필요 여부를 확인할 수 없음")
                     )
-                    log.write(Text(f"건너뜀: {reason}"))
+                    log.write(Text(tr(f"Skipped: {reason}", f"건너뜀: {reason}")))
                     continue
                 try:
                     command, reason = update_command(status)
                     if command is None:
                         skipped += 1
-                        log.write(Text(f"건너뜀: {reason}"))
+                        log.write(Text(tr(f"Skipped: {reason}", f"건너뜀: {reason}")))
                         continue
                     if await self._run_agent_update(status, command):
                         succeeded += 1
@@ -895,8 +1033,9 @@ class AgentUpApp(App[None]):
                         failed += 1
                 except (OSError, ValueError) as error:
                     failed += 1
-                    log.write(Text(f"{status.spec.name} 업데이트 실패: {error}"))
-            summary = f"전체 업데이트: {succeeded}개 성공, {failed}개 실패, {skipped}개 건너뜀"
+                    log.write(Text(tr(f"{status.spec.name} update failed: {error}", f"{status.spec.name} 업데이트 실패: {error}")))
+            summary = tr(f"Update all: {succeeded} succeeded, {failed} failed, {skipped} skipped",
+                         f"전체 업데이트: {succeeded}개 성공, {failed}개 실패, {skipped}개 건너뜀")
             log.write(Text(summary))
             self.notify(summary, severity="error" if failed else "information")
         finally:
@@ -912,11 +1051,15 @@ class AgentUpApp(App[None]):
 
     async def _run_agent_update(self, status: AgentStatus, command: UpdateCommand) -> bool:
         log = self.query_one("#log", RichLog)
-        operation = "업데이트" if status.status == StatusKind.INSTALLED else "설치"
-        log.write(f"[bold]{status.spec.name} {operation}[/bold]: $ {command.display}")
-        log.write(f"[yellow]{operation}를 시작했습니다. 완료될 때까지 기다려 주세요.[/yellow]")
+        installed = status.status == StatusKind.INSTALLED
+        english = "update" if installed else "installation"
+        korean = "업데이트" if installed else "설치"
+        log.write(tr(f"[bold]{status.spec.name} {english}[/bold]: $ {command.display}",
+                     f"[bold]{status.spec.name} {korean}[/bold]: $ {command.display}"))
+        log.write(tr(f"[yellow]{english.capitalize()} started. Please wait until it finishes.[/yellow]",
+                     f"[yellow]{korean}를 시작했습니다. 완료될 때까지 기다려 주세요.[/yellow]"))
         self.query_one("#progress", LoadingIndicator).styles.display = "block"
-        self.query_one("#activity", Label).update(f"{status.spec.name} {operation} 진행 중…")
+        self.query_one("#activity", Label).update(tr(f"{status.spec.name} {english} in progress…", f"{status.spec.name} {korean} 진행 중…"))
         warned = False
 
         def receive_output(line: str) -> None:
@@ -924,31 +1067,39 @@ class AgentUpApp(App[None]):
             log.write(Text.from_ansi(line))
             if status.spec.key == "openclaw" and not warned and "Could not inspect OpenClaw processes" in line:
                 warned = True
-                log.write(Text(
+                log.write(Text(tr(
+                    "OpenClaw failed to inspect its processes. It may not have resolved an executable path in another "
+                    "isolated environment. 'still running' is not a progress indicator, and a successful package-install "
+                    "alone does not mean the update finished. Do not delete the temporary runtime; check the OpenClaw status.",
                     "OpenClaw의 프로세스 검사에 실패했습니다. 다른 격리 환경의 실행 경로를 "
                     "해석하지 못한 경우일 수 있습니다. still running은 진행률이 아니며, "
                     "package-install 성공만으로 업데이트 완료를 의미하지 않습니다. "
-                    "임시 런타임을 삭제하지 말고 OpenClaw 상태를 확인해 주세요."
-                ))
-                self.notify("OpenClaw 내부 프로세스 검사 오류: 로그를 확인해 주세요.", severity="warning", timeout=10)
+                    "임시 런타임을 삭제하지 말고 OpenClaw 상태를 확인해 주세요.",
+                )))
+                self.notify(tr("OpenClaw internal process inspection error: check the log.",
+                               "OpenClaw 내부 프로세스 검사 오류: 로그를 확인해 주세요."), severity="warning", timeout=10)
 
         if status.status == StatusKind.INSTALLED:
             self._update_versions[status.spec.key] = status.version
         result = await run_update(command, on_output=receive_output)
         if result.returncode == 0:
-            self.notify(f"{operation}를 완료했습니다.", title=status.spec.name)
-            log.write(f"[green]{operation}를 완료했습니다.[/green]")
+            message = tr(f"{english.capitalize()} completed.", f"{korean}를 완료했습니다.")
+            self.notify(message, title=status.spec.name)
+            log.write(f"[green]{message}[/green]")
         else:
-            self.notify(f"{operation} 실패(종료 코드 {result.returncode})", title=status.spec.name, severity="error")
-            log.write(f"[red]{operation} 실패(종료 코드 {result.returncode})[/red]")
+            message = tr(f"{english.capitalize()} failed (exit code {result.returncode})", f"{korean} 실패(종료 코드 {result.returncode})")
+            self.notify(message, title=status.spec.name, severity="error")
+            log.write(f"[red]{message}[/red]")
         return result.returncode == 0
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="AI 코딩 에이전트 상태 및 글로벌 지침 관리")
+    load_language()
+    parser = argparse.ArgumentParser(description=tr("Manage AI coding agent status and global instructions",
+                                                    "AI 코딩 에이전트 상태 및 글로벌 지침 관리"))
     parser.add_argument("--version", action="version", version=f"agentup {__version__}")
     parser.add_argument("--self-check", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--instructions", type=Path, help="동기화할 글로벌 지침 원본 경로")
+    parser.add_argument("--instructions", type=Path, help=tr("global instructions source file to sync", "동기화할 글로벌 지침 원본 경로"))
     args = parser.parse_args()
     if args.self_check:
         from .self_update import _ssl_context
@@ -956,15 +1107,16 @@ def main() -> None:
         _ssl_context()
         source = bundled_instructions_path()
         if not source.is_file() or not source.read_text(encoding="utf-8").strip():
-            parser.exit(1, "번들 글로벌 지침 파일을 읽을 수 없습니다.\n")
+            parser.exit(1, tr("Cannot read the bundled global instructions file.\n", "번들 글로벌 지침 파일을 읽을 수 없습니다.\n"))
         if get_character_cell_size("한") != 2:
-            parser.exit(1, "한글 렌더링 자원을 불러오지 못했습니다.\n")
+            parser.exit(1, tr("Failed to load the Korean text rendering resources.\n", "한글 렌더링 자원을 불러오지 못했습니다.\n"))
         print(f"agentup {__version__} ready")
         return
     try:
         migrate_legacy_config()
     except OSError as error:
-        print(f"이전 설정 복사 실패(기존 설정 유지): {error}", file=sys.stderr)
+        print(tr(f"Failed to copy the previous settings (previous settings kept): {error}",
+                 f"이전 설정 복사 실패(기존 설정 유지): {error}"), file=sys.stderr)
     app = AgentUpApp(instructions_source=args.instructions)
     try:
         app.run()
@@ -974,7 +1126,7 @@ def main() -> None:
             try:
                 result = apply_update(app.prepared_update, sys.argv[1:])
             except (UpdateError, OSError, ValueError) as error:
-                print(f"앱 업데이트 실패: {error}", file=sys.stderr)
+                print(tr(f"App update failed: {error}", f"앱 업데이트 실패: {error}"), file=sys.stderr)
                 result = 1
             raise SystemExit(result)
     finally:

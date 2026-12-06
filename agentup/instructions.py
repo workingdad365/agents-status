@@ -9,6 +9,7 @@ import tempfile
 from typing import Mapping, Sequence
 
 from .core import AGENTS, AgentSpec, _config_root, _which
+from .i18n import tr
 from .settings import config_dir
 
 
@@ -110,7 +111,8 @@ def _merge_instructions(existing: str, source: str, default: str = "") -> str:
     ends = [index for index, line in enumerate(lines) if line.rstrip("\r\n") == MARK_END]
     if begins or ends:
         if len(begins) != 1 or len(ends) != 1 or begins[0] >= ends[0]:
-            raise ValueError("글로벌 지침 마커가 불완전하거나 중복됨")
+            raise ValueError(tr("global instructions markers are incomplete or duplicated",
+                                "글로벌 지침 마커가 불완전하거나 중복됨"))
         return "".join(lines[:begins[0]]) + block + "".join(lines[ends[0] + 1:])
     if existing.startswith(LEGACY_HEADER):
         existing = default.replace("\r\n", "\n").replace("\r", "\n").replace("\n", newline)
@@ -142,9 +144,9 @@ def _read_instructions(source: Path) -> tuple[bytes, str]:
     data = source.read_bytes()
     content = data.decode("utf-8-sig")
     if not content.strip():
-        raise ValueError("지침 원본이 비어 있음")
+        raise ValueError(tr("instructions source is empty", "지침 원본이 비어 있음"))
     if MARK_BEGIN in content or MARK_END in content:
-        raise ValueError("지침 원본에 동기화 마커를 포함할 수 없음")
+        raise ValueError(tr("instructions source cannot contain sync markers", "지침 원본에 동기화 마커를 포함할 수 없음"))
     return data, content
 
 
@@ -185,7 +187,8 @@ def sync_instructions(
                 ))
                 available = data_root.is_dir() or bool(_which("crush", path=environment.get("PATH", "")))
             if not available:
-                results.append(SyncResult(spec.name, destination, "skip", f"설정 디렉터리 없음: {root}"))
+                results.append(SyncResult(spec.name, destination, "skip",
+                                          tr(f"no config directory: {root}", f"설정 디렉터리 없음: {root}")))
                 continue
             output = data
             mode = "copy"

@@ -669,7 +669,7 @@ class UpdateTests(unittest.TestCase):
 
 class AppTests(unittest.IsolatedAsyncioTestCase):
     async def test_header_shows_title_and_platform(self):
-        self.assertEqual(AgentUpApp.TITLE, "AI 코딩 에이전트 상태 조회 및 설치 관리")
+        self.assertEqual(AgentUpApp.TITLE, "AI Coding Agent Status and Install Manager")
         self.assertEqual(AgentUpApp.SUB_TITLE, platform_name())
         for system, version, expected in (("Windows", "", "Windows"), ("Darwin", "", "macOS"), ("Linux", "Linux version 6.6", "Linux"), ("Linux", "5.15.0-microsoft-standard-WSL2", "Linux (WSL)")):
             with self.subTest(system=system), patch("platform.system", return_value=system), patch("agentup.app.Path.read_text", return_value=version):
@@ -677,7 +677,7 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
         app = AgentUpApp()
         async with app.run_test(size=(100, 30)) as pilot:
             await pilot.pause()
-            self.assertEqual((app.title, app.sub_title), (AgentUpApp.TITLE, platform_name()))
+            self.assertEqual((app.title, app.sub_title), ("AI 코딩 에이전트 상태 조회 및 설치 관리", platform_name()))
             header = app.query_one("Header")
             summary_y = app.query_one("#summary").region.y
             for target in ("HeaderTitle", "#app-version", "HeaderTitle"):

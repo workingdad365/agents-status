@@ -8,6 +8,8 @@ import subprocess
 import sys
 import webbrowser
 
+from .i18n import tr
+
 
 RELEASE_PAGES = {
     "ante": "https://github.com/AntigmaLabs/ante/releases",
@@ -55,9 +57,11 @@ def open_release_page(key: str) -> None:
         elif viewer := shutil.which("wslview"):
             argv = (viewer, url)
         else:
-            raise OSError("Windows 브라우저 연동을 위한 powershell.exe 또는 wslview를 찾을 수 없습니다.")
+            raise OSError(tr("Could not find powershell.exe or wslview to open the Windows browser.",
+                             "Windows 브라우저 연동을 위한 powershell.exe 또는 wslview를 찾을 수 없습니다."))
         result = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, timeout=15, check=False)
         if result.returncode:
-            raise OSError("Windows 기본 브라우저 실행에 실패했습니다. WSL 실행 연동과 기본 브라우저 설정을 확인해 주세요.")
+            raise OSError(tr("Failed to open the default Windows browser. Check WSL interop and the default browser setting.",
+                             "Windows 기본 브라우저 실행에 실패했습니다. WSL 실행 연동과 기본 브라우저 설정을 확인해 주세요."))
     elif not webbrowser.open(url, new=2):
-        raise OSError("기본 브라우저를 실행하지 못했습니다.")
+        raise OSError(tr("Failed to open the default browser.", "기본 브라우저를 실행하지 못했습니다."))

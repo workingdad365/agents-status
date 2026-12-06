@@ -1,6 +1,7 @@
-"""사용자 설정 디렉터리 위치와 이전 이름(agents-status) 설정의 이전."""
+"""사용자 설정 디렉터리 위치, 설정 파일 저장, 이전 이름(agents-status) 설정의 이전."""
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -26,6 +27,35 @@ def config_dir() -> Path:
 
 def legacy_config_dir() -> Path:
     return _config_base() / LEGACY_NAME
+
+
+def settings_path() -> Path:
+    return config_dir() / "settings.json"
+
+
+def load_settings() -> dict:
+    """설정 파일을 읽음. 없거나 읽을 수 없거나 형식이 틀리면 빈 설정으로 간주함."""
+    try:
+        value = json.loads(settings_path().read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def save_setting(key: str, value: object) -> None:
+    """다른 설정 값은 보존하고 한 항목만 바꿔 원자적으로 저장함."""
+    path = settings_path()
+    content = load_settings()
+    content[key] = value
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=".settings-", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            json.dump(content, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
 
 
 def migrate_legacy_config() -> Path | None:
