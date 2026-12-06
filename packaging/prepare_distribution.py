@@ -1,4 +1,4 @@
-"""빈 공개 배포 저장소에만 안내 파일을 생성함. 비공개 소스는 전송하지 않음."""
+"""빈 공개 배포 저장소에만 안내 파일을 생성함. 소스는 전송하지 않음."""
 import base64
 import json
 import os
@@ -37,6 +37,7 @@ except HTTPError as error:
         "# agentup releases\n\n"
         "Download the executables and install scripts from Releases.\n"
         "This repository is for distribution only and does not contain the application source.\n"
+        "The source code is at https://github.com/workingdad365/agentup.\n"
     ).encode("utf-8")
     request("/contents/README.md", {
         "message": "Initialize public distribution repository",

@@ -113,6 +113,6 @@ jobs:
         run: |
           test -n "$GH_TOKEN" || { echo 'RELEASE_TOKEN secret required'; exit 1; }
           python3 packaging/prepare_distribution.py
-          gh release create "$RELEASE_TAG" --repo workingdad365/agentup-releases --draft --title "agentup $RELEASE_TAG" --notes "Installers and SHA256SUMS. The source repository is private."
+          gh release create "$RELEASE_TAG" --repo workingdad365/agentup-releases --draft --title "agentup $RELEASE_TAG" --notes "Installers and SHA256SUMS. Source code: https://github.com/workingdad365/agentup"
           gh release upload "$RELEASE_TAG" --repo workingdad365/agentup-releases release/*.zip release/SHA256SUMS install.sh install.ps1
           gh release edit "$RELEASE_TAG" --repo workingdad365/agentup-releases --draft=false --latest

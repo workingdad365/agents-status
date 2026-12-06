@@ -58,13 +58,20 @@ If an existing uv install is found, the installer runs `uv tool uninstall agentu
 | Windows | x64, PowerShell 5.1 or later. ARM64 uses x64 emulation |
 | Linux / macOS install tools | curl, unzip/zipinfo, sha256sum or shasum |
 
-Packages are available from the [public releases](https://github.com/workingdad365/agentup-releases/releases). The source repository is private, and the `Source code` archives that GitHub generates automatically do not contain the app source. OS code signing and notarization are not provided, so your security policy may require allowing the app to run.
+Packages are available from the [public releases](https://github.com/workingdad365/agentup-releases/releases). The source code is public at [workingdad365/agentup](https://github.com/workingdad365/agentup). The release repository holds only packages, so the `Source code` archives that GitHub generates there do not contain the app source. OS code signing and notarization are not provided, so your security policy may require allowing the app to run.
 
 Linux packages are built in a GLIBC 2.28 based manylinux container, and `--version` and `--self-check` are verified on Rocky Linux 8 and 9 after extracting the ZIP. `GLIBC_2.35` / `GLIBC_2.38` errors from older Ubuntu based packages require installing a release that includes the compatible build.
 
 ### Migrating from agents-status
 
 This app was previously named `agents-status`. `agents-status` 1.0.63 and earlier cannot reach agentup through the in-app update, so run the install command above once.
+
+The repositories have moved as follows. GitHub redirects the old source repository address to the new one. The previous release repository is kept unchanged for earlier versions, and new versions are published only to the new release repository.
+
+| Purpose | Previous | Current |
+|---|---|---|
+| Source | `workingdad365/agents-status` | [`workingdad365/agentup`](https://github.com/workingdad365/agentup) |
+| Releases | `workingdad365/agents-status-releases` | [`workingdad365/agentup-releases`](https://github.com/workingdad365/agentup-releases) |
 
 - The previous managed install (Linux `~/.local/share/agents-status`, macOS `~/Library/Application Support/agents-status`, Windows `%LOCALAPPDATA%\agents-status`, and their launchers) is removed only after the new install succeeds. If the previous app is in the middle of an update, it is kept and a notice is shown.
 - On Linux and macOS, the `# agents-status PATH` block in your shell profiles is reused by renaming it to `# agentup PATH`. On Windows, the previous `bin` entry is removed from the user PATH.
@@ -275,7 +282,7 @@ The launch scripts `./agentup.sh` and `.\agentup.ps1` can also be used. Installe
 
 ### One-time setup
 
-Git, uv, the GitHub CLI and Bash or PowerShell 5.1 or later are required; log in with `gh auth login`. Create a fine-grained token with **Contents: Read and write** permission only on the public distribution repository `workingdad365/agentup-releases`, and register it in the private source repository.
+Git, uv, the GitHub CLI and Bash or PowerShell 5.1 or later are required; log in with `gh auth login`. Create a fine-grained token with **Contents: Read and write** permission only on the public distribution repository `workingdad365/agentup-releases`, and register it in the source repository `workingdad365/agentup`.
 
 ```bash
 gh secret set RELEASE_TOKEN --repo workingdad365/agentup

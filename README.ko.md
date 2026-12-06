@@ -58,13 +58,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-agentup.ps1 &&
 | Windows | x64, PowerShell 5.1 이상. ARM64는 x64 에뮬레이션 사용 |
 | Linux / macOS 설치 도구 | curl, unzip/zipinfo, sha256sum 또는 shasum |
 
-실행 패키지는 [공개 릴리스](https://github.com/workingdad365/agentup-releases/releases)에서 다운로드 가능. 소스 저장소는 비공개이며, GitHub의 자동 생성 `Source code` 압축 파일에는 앱 소스가 포함되지 않음. OS 코드 서명·공증은 제공하지 않으므로 보안 정책에 따라 실행 허용이 필요할 수 있음.
+실행 패키지는 [공개 릴리스](https://github.com/workingdad365/agentup-releases/releases)에서 다운로드 가능. 소스 코드는 [workingdad365/agentup](https://github.com/workingdad365/agentup)에 공개되어 있음. 배포 저장소에는 실행 패키지만 올리므로, 배포 저장소에서 GitHub가 자동 생성하는 `Source code` 압축 파일에는 앱 소스가 포함되지 않음. OS 코드 서명·공증은 제공하지 않으므로 보안 정책에 따라 실행 허용이 필요할 수 있음.
 
 Linux 배포본은 GLIBC 2.28 기반 manylinux 컨테이너에서 생성하고, Rocky Linux 8·9에서 ZIP 추출 후 `--version`·`--self-check` 실행을 검증함. 기존 Ubuntu 기반 배포본의 `GLIBC_2.35`·`GLIBC_2.38` 오류는 호환 빌드가 반영된 릴리스 설치가 필요함.
 
 ### agents-status에서 이전
 
 이 앱의 이전 이름은 `agents-status`임. `agents-status` 1.0.63 이하 버전은 앱 업데이트로 agentup에 도달할 수 없으므로 위 설치 명령을 한 번 실행함.
+
+저장소는 다음과 같이 이전함. 이전 소스 저장소 주소는 GitHub가 새 주소로 자동 연결함. 이전 배포 저장소는 기존 버전을 위해 그대로 보존하며, 새 버전은 새 배포 저장소에만 게시함.
+
+| 용도 | 이전 | 현재 |
+|---|---|---|
+| 소스 | `workingdad365/agents-status` | [`workingdad365/agentup`](https://github.com/workingdad365/agentup) |
+| 배포 | `workingdad365/agents-status-releases` | [`workingdad365/agentup-releases`](https://github.com/workingdad365/agentup-releases) |
 
 - 새 설치가 성공한 뒤에만 이전 관리형 설치(Linux `~/.local/share/agents-status`, macOS `~/Library/Application Support/agents-status`, Windows `%LOCALAPPDATA%\agents-status`와 각 실행기)를 삭제함. 이전 앱이 업데이트 작업 중이면 삭제하지 않고 안내만 표시함.
 - Linux·macOS 셸 설정의 `# agents-status PATH` 블록은 `# agentup PATH`로 이름만 바꿔 재사용함. Windows는 사용자 PATH에서 이전 `bin` 항목을 제거함.
@@ -275,7 +282,7 @@ uv run python -m unittest -v
 
 ### 최초 1회 설정
 
-Git, uv, GitHub CLI와 Bash 또는 PowerShell 5.1 이상이 필요하며, `gh auth login`으로 로그인함. 공개 배포 저장소 `workingdad365/agentup-releases`에만 **Contents: Read and write** 권한을 가진 fine-grained 토큰을 발급하고 비공개 소스 저장소에 등록함.
+Git, uv, GitHub CLI와 Bash 또는 PowerShell 5.1 이상이 필요하며, `gh auth login`으로 로그인함. 공개 배포 저장소 `workingdad365/agentup-releases`에만 **Contents: Read and write** 권한을 가진 fine-grained 토큰을 발급하고 소스 저장소 `workingdad365/agentup`에 등록함.
 
 ```bash
 gh secret set RELEASE_TOKEN --repo workingdad365/agentup
