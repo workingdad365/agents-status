@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from agents_status.instructions import (
+from agentup.instructions import (
     _atomic_write, default_instructions_path, restore_bundled_instructions,
 )
 
@@ -17,8 +17,8 @@ class InstructionSourceTests(unittest.TestCase):
         self.bundled.write_bytes(b"release A\n")
         self.custom = home / "config/GLOBAL_INSTRUCTIONS.md"
         self.baseline = self.custom.with_suffix(".base.sha256")
-        self.enterContext(patch("agents_status.instructions.bundled_instructions_path", return_value=self.bundled))
-        self.enterContext(patch("agents_status.instructions.user_instructions_path", return_value=self.custom))
+        self.enterContext(patch("agentup.instructions.bundled_instructions_path", return_value=self.bundled))
+        self.enterContext(patch("agentup.instructions.user_instructions_path", return_value=self.custom))
 
     def test_untouched_copy_follows_multiple_new_bundles(self):
         self.assertEqual(default_instructions_path(), self.bundled)
@@ -89,7 +89,7 @@ class InstructionSourceTests(unittest.TestCase):
                 raise PermissionError("접근 거부")
             _atomic_write(destination, data)
 
-        with patch("agents_status.instructions._atomic_write", side_effect=write):
+        with patch("agentup.instructions._atomic_write", side_effect=write):
             with self.assertRaises(PermissionError):
                 restore_bundled_instructions()
         self.assertEqual(self.custom.read_bytes(), b"user changes\n")

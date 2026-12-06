@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock, patch
 
 from textual.widgets import Button, RichLog
 
-from agents_status.app import AgentsStatusApp
-from agents_status.core import AGENTS, AgentStatus, CommandResult, StatusKind, UpdateCommand
+from agentup.app import AgentUpApp
+from agentup.core import AGENTS, AgentStatus, CommandResult, StatusKind, UpdateCommand
 
 
 class UpdateAllTests(unittest.IsolatedAsyncioTestCase):
@@ -32,11 +32,11 @@ class UpdateAllTests(unittest.IsolatedAsyncioTestCase):
                 raise OSError("실행 실패")
             return CommandResult(0, "ok")
 
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=items)) as scan, \
-                patch("agents_status.app.latest_versions", return_value=({item.spec.key: "2.0.0" for item in items}, [])), \
-                patch("agents_status.app.update_command", side_effect=command), \
-                patch("agents_status.app.run_update", side_effect=run):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=items)) as scan, \
+                patch("agentup.app.latest_versions", return_value=({item.spec.key: "2.0.0" for item in items}, [])), \
+                patch("agentup.app.update_command", side_effect=command), \
+                patch("agentup.app.run_update", side_effect=run):
+            app = AgentUpApp()
             async with app.run_test(size=(160, 40)) as pilot:
                 await pilot.pause()
                 buttons = list(app.query_one("#actions").query(Button))
@@ -70,11 +70,11 @@ class UpdateAllTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 stopped.set()
 
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=items)), \
-                patch("agents_status.app.latest_versions", return_value=({item.spec.key: "2.0.0" for item in items}, [])), \
-                patch("agents_status.app.update_command", return_value=(UpdateCommand(("test",), "test"), "")), \
-                patch("agents_status.app.run_update", side_effect=run) as execute:
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=items)), \
+                patch("agentup.app.latest_versions", return_value=({item.spec.key: "2.0.0" for item in items}, [])), \
+                patch("agentup.app.update_command", return_value=(UpdateCommand(("test",), "test"), "")), \
+                patch("agentup.app.run_update", side_effect=run) as execute:
+            app = AgentUpApp()
             async with app.run_test() as pilot:
                 await pilot.pause()
                 await pilot.click("#update-all")
@@ -89,8 +89,8 @@ class UpdateAllTests(unittest.IsolatedAsyncioTestCase):
                 execute.assert_awaited_once()
 
     async def test_no_installed_agents_disables_button(self):
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.app.run_update") as execute:
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[])), patch("agentup.app.run_update") as execute:
+            app = AgentUpApp()
             async with app.run_test() as pilot:
                 await pilot.pause()
                 self.assertTrue(app.query_one("#update-all", Button).disabled)

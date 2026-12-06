@@ -4,8 +4,8 @@ set -euo pipefail
 
 /opt/python/cp313-cp313/bin/python -m pip install uv==0.9.9
 export PATH="/opt/python/cp313-cp313/bin:$PATH"
-export UV_PROJECT_ENVIRONMENT=/tmp/agents-status-build
-export UV_PYTHON_INSTALL_DIR=/tmp/agents-status-python
+export UV_PROJECT_ENVIRONMENT=/tmp/agentup-build
+export UV_PYTHON_INSTALL_DIR=/tmp/agentup-python
 uv python install 3.13.9
 uv sync --locked --no-install-project --no-dev --managed-python --python 3.13.9
 uv pip install --python "$UV_PROJECT_ENVIRONMENT/bin/python" --no-deps -r packaging/requirements-build.txt

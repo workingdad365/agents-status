@@ -29,7 +29,7 @@ import truststore
 
 from . import __version__
 
-REPOSITORY = "workingdad365/agents-status-releases"
+REPOSITORY = "workingdad365/agentup-releases"
 API_URL = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
 RELEASE_BASE = f"https://github.com/{REPOSITORY}/releases"
 NETWORK_TIMEOUT = 20
@@ -40,8 +40,8 @@ MAX_MEMBER_BYTES = 256 * 1024 * 1024
 MAX_MEMBERS = 20000
 STARTUP_SECONDS = 30
 SMOKE_SECONDS = 30
-_READY_PATH = "AGENTS_STATUS_UPDATE_READY"
-_READY_TOKEN = "AGENTS_STATUS_UPDATE_TOKEN"
+_READY_PATH = "AGENTUP_UPDATE_READY"
+_READY_TOKEN = "AGENTUP_UPDATE_TOKEN"
 _VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", re.ASCII)
 
 
@@ -105,20 +105,20 @@ def _platform_asset(version: str) -> str:
         machine = {"win-amd64": "x86_64", "win-arm64": "aarch64"}.get(sysconfig.get_platform().lower(), machine)
     if system is None or machine is None:
         raise UpdateError("이 운영체제/CPU의 배포 파일이 없습니다.")
-    return f"agents-status-{version}-{system}-{machine}.zip"
+    return f"agentup-{version}-{system}-{machine}.zip"
 
 
 def _default_root() -> Path:
     if sys.platform == "win32":
         base = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
-        return base / "agents-status"
+        return base / "agentup"
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "agents-status"
-    return Path.home() / ".local" / "share" / "agents-status"
+        return Path.home() / "Library" / "Application Support" / "agentup"
+    return Path.home() / ".local" / "share" / "agentup"
 
 
 def _executable_name() -> str:
-    return "agents-status.exe" if sys.platform == "win32" else "agents-status"
+    return "agentup.exe" if sys.platform == "win32" else "agentup"
 
 
 def _read_current(root: Path) -> str:
@@ -155,7 +155,7 @@ def installation_root() -> Path | None:
 
 
 def _atomic_json(path: Path, value: dict) -> None:
-    descriptor, temporary = tempfile.mkstemp(prefix=".agents-status-", dir=path.parent)
+    descriptor, temporary = tempfile.mkstemp(prefix=".agentup-", dir=path.parent)
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
             json.dump(value, stream, ensure_ascii=False)
@@ -206,7 +206,7 @@ def _ssl_context() -> ssl.SSLContext:
 
 def _download(url: str, destination: Path | None, limit: int) -> bytes:
     _trusted_url(url)
-    request = urllib.request.Request(url, headers={"User-Agent": f"agents-status/{__version__}", "Accept": "application/vnd.github+json" if url == API_URL else "application/octet-stream"})
+    request = urllib.request.Request(url, headers={"User-Agent": f"agentup/{__version__}", "Accept": "application/vnd.github+json" if url == API_URL else "application/octet-stream"})
     deadline = time.monotonic() + DOWNLOAD_SECONDS
     data = bytearray()
     stream = None
@@ -325,7 +325,7 @@ def _extract_archive(archive: Path, destination: Path) -> Path:
                 mode = member.external_attr >> 16
                 kind = stat.S_IFMT(mode)
                 if (not name or "\x00" in member.orig_filename or "\\" in name or name.startswith("/")
-                        or not parts or parts[0] != "agents-status"
+                        or not parts or parts[0] != "agentup"
                         or any(part in ("", ".", "..") for part in name.rstrip("/").split("/"))
                         or any(":" in part or part.rstrip(" .") != part for part in parts)
                         or any(part.split(".")[0].upper() in {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))} for part in parts)
@@ -356,7 +356,7 @@ def _extract_archive(archive: Path, destination: Path) -> Path:
                 target.chmod(0o755 if mode & 0o111 else 0o644)
     except (zipfile.BadZipFile, NotImplementedError, RuntimeError, OSError) as error:
         raise UpdateError(f"배포 ZIP을 안전하게 해제하지 못했습니다: {error}") from error
-    payload = destination / "agents-status"
+    payload = destination / "agentup"
     executable = payload / _executable_name()
     if not executable.is_file() or not (payload / "_internal").is_dir():
         raise UpdateError("배포 ZIP에 실행 파일 또는 _internal 폴더가 없습니다.")
@@ -379,7 +379,7 @@ def _smoke(executable: Path, version: str) -> None:
                                         timeout=SMOKE_SECONDS, check=False)
                 output.seek(0)
                 text = output.read(4096).decode("utf-8", errors="replace").strip()
-            if result.returncode != 0 or (argument == "--version" and text not in (version, f"agents-status {version}")):
+            if result.returncode != 0 or (argument == "--version" and text not in (version, f"agentup {version}")):
                 raise UpdateError(f"새 실행 파일의 {argument} 검사에 실패했습니다.")
     except (OSError, subprocess.TimeoutExpired) as error:
         raise UpdateError(f"새 실행 파일을 검사하지 못했습니다: {error}") from error
@@ -389,7 +389,7 @@ def _acquire_lock(root: Path) -> None:
     try:
         (root / ".update-lock").mkdir(mode=0o700)
     except FileExistsError as error:
-        raise UpdateBusyError("다른 설치/업데이트 작업이 진행 중입니다. 중단된 작업이면 모든 agents-status를 종료한 뒤 설치 폴더의 .update-lock을 제거하세요.") from error
+        raise UpdateBusyError("다른 설치/업데이트 작업이 진행 중입니다. 중단된 작업이면 모든 agentup를 종료한 뒤 설치 폴더의 .update-lock을 제거하세요.") from error
 
 
 def _clean_prepared(prepared: PreparedUpdate) -> None:
@@ -520,7 +520,7 @@ def apply_update(prepared: PreparedUpdate, argv: list[str]) -> int:
         if destination.exists() or destination.is_symlink():
             raise UpdateError("대상 버전 폴더가 이미 존재합니다.")
         cwd = os.getcwd()
-        os.rename(prepared.staging / "unpacked" / "agents-status", destination)
+        os.rename(prepared.staging / "unpacked" / "agentup", destination)
         moved = True
         _atomic_json(root / "current.json", {"version": prepared.release.version})
         activated = True

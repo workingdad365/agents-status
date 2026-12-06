@@ -40,6 +40,7 @@ from .instructions import (
 )
 from .defaults import apply_defaults
 from .latest import LOOKUP_FAILED, is_outdated, latest_versions
+from .settings import migrate_legacy_config
 
 
 def _cell_to_index(text: str, cell: int) -> int:
@@ -207,7 +208,7 @@ class ConfirmAppUpdate(ModalScreen[bool]):
 
     def compose(self) -> ComposeResult:
         with Vertical():
-            yield Label(f"agents-status {__version__} → {self.release.version}")
+            yield Label(f"agentup {__version__} → {self.release.version}")
             yield Static(Text(f"릴리스 노트: {self.release.notes_url}"))
             yield Static("다운로드와 검증을 마치면 앱을 종료하고 새 버전으로 다시 시작합니다.")
             with Horizontal():
@@ -298,7 +299,7 @@ def platform_name() -> str:
     return {"Windows": "Windows", "Darwin": "macOS"}.get(system, system or "unknown")
 
 
-class AgentsStatusApp(App[None]):
+class AgentUpApp(App[None]):
     TITLE = "AI 코딩 에이전트 상태 조회 및 설치 관리"
     SUB_TITLE = platform_name()
     CSS = """
@@ -553,7 +554,7 @@ class AgentsStatusApp(App[None]):
             if self.available_release is not None:
                 status.update(f"새 버전 {self.available_release.version} 사용 가능")
                 self.query_one("#self-update", Button).label = "앱 업데이트"
-                self.notify(f"agents-status {self.available_release.version} 업데이트가 있습니다.", timeout=8)
+                self.notify(f"agentup {self.available_release.version} 업데이트가 있습니다.", timeout=8)
             else:
                 status.update(f"현재 버전 {__version__}")
                 self.query_one("#self-update", Button).label = "앱 업데이트 확인"
@@ -945,7 +946,7 @@ class AgentsStatusApp(App[None]):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="AI 코딩 에이전트 상태 및 글로벌 지침 관리")
-    parser.add_argument("--version", action="version", version=f"agents-status {__version__}")
+    parser.add_argument("--version", action="version", version=f"agentup {__version__}")
     parser.add_argument("--self-check", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--instructions", type=Path, help="동기화할 글로벌 지침 원본 경로")
     args = parser.parse_args()
@@ -958,9 +959,13 @@ def main() -> None:
             parser.exit(1, "번들 글로벌 지침 파일을 읽을 수 없습니다.\n")
         if get_character_cell_size("한") != 2:
             parser.exit(1, "한글 렌더링 자원을 불러오지 못했습니다.\n")
-        print(f"agents-status {__version__} ready")
+        print(f"agentup {__version__} ready")
         return
-    app = AgentsStatusApp(instructions_source=args.instructions)
+    try:
+        migrate_legacy_config()
+    except OSError as error:
+        print(f"이전 설정 복사 실패(기존 설정 유지): {error}", file=sys.stderr)
+    app = AgentUpApp(instructions_source=args.instructions)
     try:
         app.run()
         if app.return_code:

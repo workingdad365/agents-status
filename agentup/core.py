@@ -716,7 +716,7 @@ def _scratch_directory() -> tempfile.TemporaryDirectory[str]:
     일부 설치 스크립트(예: @charmland/crush의 npm 래퍼)는 현재 작업 디렉터리에
     임시 파일을 남기므로 프로젝트 디렉터리가 오염되지 않도록 격리하고 종료 후 정리함.
     """
-    return tempfile.TemporaryDirectory(prefix="agents-status-", ignore_cleanup_errors=True)
+    return tempfile.TemporaryDirectory(prefix="agentup-", ignore_cleanup_errors=True)
 
 
 def _config_root(spec: AgentSpec, home: Path, env: Mapping[str, str] | None = None) -> Path:
@@ -740,7 +740,7 @@ _TERMINAL_ESCAPE = re.compile(
 
 def _version(executable: Path, args: Sequence[str], cwd: Path | str | None = None, *, private_temp: bool = False) -> str:
     environment = {**os.environ, "NO_COLOR": "1", "PYTHONIOENCODING": "utf-8"}
-    temporary = tempfile.TemporaryDirectory(prefix="agents-status-", ignore_cleanup_errors=True) if private_temp else None
+    temporary = tempfile.TemporaryDirectory(prefix="agentup-", ignore_cleanup_errors=True) if private_temp else None
     if temporary is not None:
         # MiMo Code(Bun 단일 실행 파일)는 실행할 때마다 내장 네이티브 라이브러리를 임시 디렉터리에 풀고 지우지
         # 않으므로, 조회 전용 임시 디렉터리를 지정하고 조회 후 삭제함. Bun은 BUN_TMPDIR, TMPDIR 순으로 사용함.

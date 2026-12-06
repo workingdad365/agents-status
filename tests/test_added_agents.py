@@ -8,13 +8,13 @@ from unittest.mock import AsyncMock, patch
 
 from textual.widgets import RichLog
 
-from agents_status.app import AgentsStatusApp, ConfirmDelete
-from agents_status.core import (
+from agentup.app import AgentUpApp, ConfirmDelete
+from agentup.core import (
     AGENTS, AgentStatus, CommandResult, StatusKind, UninstallPlan, _version, config_paths, install_command, scan_agent,
     uninstall_plan, update_command,
 )
-from agents_status.instructions import sync_instructions
-from agents_status.latest import ReleaseSource, fetch_latest, parse_version, release_source
+from agentup.instructions import sync_instructions
+from agentup.latest import ReleaseSource, fetch_latest, parse_version, release_source
 
 
 SPECS = {spec.key: spec for spec in AGENTS}
@@ -36,7 +36,7 @@ class AddedAgentTests(unittest.TestCase):
         environment.start()
         self.addCleanup(environment.stop)
         # 기본 경로 기대값을 CI의 모든 OS에서 같게 하고, Windows 동작은 개별 테스트에서 다시 지정함.
-        platform = patch("agents_status.core.sys.platform", "linux")
+        platform = patch("agentup.core.sys.platform", "linux")
         platform.start()
         self.addCleanup(platform.stop)
 
@@ -94,7 +94,7 @@ class AddedAgentTests(unittest.TestCase):
         self.assertEqual(config_paths(SPECS["goose"], home=self.home), (
             self.home / ".config/goose", self.home / ".local/share/goose", self.home / ".local/state/goose",
         ))
-        with patch("agents_status.core.sys.platform", "win32"):
+        with patch("agentup.core.sys.platform", "win32"):
             self.file("AppData/Roaming/Block/goose/config/config.yaml", "active_provider: azure_openai\n")
             self.assertEqual(SPECS["goose"].provider_probe(self.home, os.environ), "azure_openai")
             self.assertEqual(config_paths(SPECS["goose"], home=self.home), (
@@ -159,11 +159,11 @@ class AddedAgentTests(unittest.TestCase):
             ("darwin", self.home / "Library/Application Support/kiro-cli"),
             ("win32", self.home / "AppData/Local/kiro-cli"),
         ):
-            with self.subTest(platform=platform), patch("agents_status.core.sys.platform", platform):
+            with self.subTest(platform=platform), patch("agentup.core.sys.platform", platform):
                 self.assertEqual(config_paths(SPECS["kiro"], home=self.home), (self.home / ".kiro", expected))
         self.assertEqual(config_paths(SPECS["codebuddy"], home=self.home),
                          (self.home / ".codebuddy", self.home / ".local/share/codebuddy"))
-        with patch("agents_status.core.sys.platform", "win32"):
+        with patch("agentup.core.sys.platform", "win32"):
             self.assertEqual(config_paths(SPECS["codebuddy"], home=self.home),
                              (self.home / ".codebuddy", self.home / "AppData/Local/codebuddy/Data"))
 
@@ -196,17 +196,17 @@ class AddedAgentTests(unittest.TestCase):
             "mimo": ("curl -fsSL https://mimo.xiaomi.com/install | bash", "irm https://mimo.xiaomi.com/install.ps1"),
             "vibe": ("curl -LsSf https://mistral.ai/vibe/install.sh | bash", "uv tool install --python 3.14 mistral-vibe"),
         }
-        with patch("agents_status.core._which", side_effect=lambda name, path=None: name):
+        with patch("agentup.core._which", side_effect=lambda name, path=None: name):
             for key, (unix, windows) in cases.items():
                 status = self.status(key, None)
                 for platform, expected in (("linux", unix), ("win32", windows)):
-                    with self.subTest(key=key, platform=platform), patch("agents_status.core.sys.platform", platform):
+                    with self.subTest(key=key, platform=platform), patch("agentup.core.sys.platform", platform):
                         command, reason = install_command(status)
                         self.assertEqual(reason, "")
                         self.assertIn(expected, command.display)
             command, _ = install_command(self.status("codebuddy", None))
             self.assertEqual(command.argv, ("npm", "install", "--global", "@tencent-ai/codebuddy-code@latest"))
-        with patch("agents_status.core._which", return_value=None), patch("agents_status.core.sys.platform", "win32"):
+        with patch("agentup.core._which", return_value=None), patch("agentup.core.sys.platform", "win32"):
             command, reason = install_command(self.status("vibe", None))
             self.assertIsNone(command)
             self.assertIn("uv", reason)
@@ -256,13 +256,13 @@ class AddedAgentTests(unittest.TestCase):
 
     def test_kiro_user_install_reinstalls_with_force(self):
         executable = self.file(".local/bin/kiro-cli")
-        with patch("agents_status.core.sys.platform", "linux"), \
-                patch("agents_status.core._which", side_effect=lambda name, path=None: name):
+        with patch("agentup.core.sys.platform", "linux"), \
+                patch("agentup.core._which", side_effect=lambda name, path=None: name):
             command, reason = update_command(self.status("kiro", executable), home=self.home)
             self.assertEqual(command.argv[-1], "curl -fsSL https://cli.kiro.dev/install | bash -s -- --force")
             plan, reason = uninstall_plan(self.status("kiro", executable), home=self.home)
             self.assertEqual(plan.paths, (executable,))
-        with patch("agents_status.core.sys.platform", "win32"), patch("agents_status.core._which", return_value=None):
+        with patch("agentup.core.sys.platform", "win32"), patch("agentup.core._which", return_value=None):
             executable = self.file("AppData/Local/Kiro-Cli/kiro-cli.exe", PE)
             command, reason = update_command(self.status("kiro", executable), home=self.home)
             self.assertEqual(command.argv, (str(executable), "update"))
@@ -283,7 +283,7 @@ class AddedAgentTests(unittest.TestCase):
         target = self.file(".local/share/uv/tools/mistral-vibe/bin/vibe", "#!/usr/bin/env python\n")
         executable = self.symlink(".local/bin/vibe", target)
         uv = self.file(".local/bin/uv")
-        with patch("agents_status.core._which", return_value=None):
+        with patch("agentup.core._which", return_value=None):
             command, reason = update_command(self.status("vibe", executable), home=self.home)
             self.assertEqual(command.argv, (str(uv), "tool", "upgrade", "mistral-vibe"))
             plan, reason = uninstall_plan(self.status("vibe", executable), home=self.home)
@@ -305,8 +305,8 @@ class AddedAgentTests(unittest.TestCase):
             f"  {{ name = \"vibe\", install-path = {json.dumps(str(executable))}, from = \"mistral-vibe\" }},\n]\n"
         )
         self.file("AppData/Roaming/uv/data/tools/mistral-vibe/uv-receipt.toml", receipt)
-        with patch("agents_status.core.sys.platform", "win32"), \
-                patch("agents_status.core._which", side_effect=lambda name, path=None: name):
+        with patch("agentup.core.sys.platform", "win32"), \
+                patch("agentup.core._which", side_effect=lambda name, path=None: name):
             command, reason = update_command(self.status("vibe", executable), home=self.home)
             self.assertEqual(command.argv, ("uv", "tool", "upgrade", "mistral-vibe"))
             other = self.file("other/vibe.exe", PE)
@@ -326,7 +326,7 @@ class AddedAgentTests(unittest.TestCase):
         mimo = self.file(".mimocode/bin/mimo")
         plan, reason = uninstall_plan(self.status("mimo", mimo), home=self.home)
         self.assertEqual(plan.paths, (self.home / ".mimocode/bin",))
-        with patch("agents_status.core.sys.platform", "win32"), patch("agents_status.core._which", return_value=None):
+        with patch("agentup.core.sys.platform", "win32"), patch("agentup.core._which", return_value=None):
             droid = self.file("bin/droid.exe", PE)
             plan, reason = uninstall_plan(self.status("droid", droid), home=self.home)
             self.assertEqual(plan.paths, (droid,))
@@ -340,7 +340,7 @@ class AddedAgentTests(unittest.TestCase):
                 self.assertEqual(plan.paths, (mimo,))
 
     def test_goose_windows_notes_preserved_runtime_dlls(self):
-        with patch("agents_status.core.sys.platform", "win32"), patch("agents_status.core._which", return_value=None):
+        with patch("agentup.core.sys.platform", "win32"), patch("agentup.core._which", return_value=None):
             goose = self.file(".local/bin/goose.exe", PE)
             plan, reason = uninstall_plan(self.status("goose", goose), home=self.home)
             self.assertEqual((plan.paths, plan.notes, reason), ((goose,), (), ""))
@@ -352,7 +352,7 @@ class AddedAgentTests(unittest.TestCase):
             self.assertIn("libgcc_s_seh-1.dll, libwinpthread-1.dll)", plan.notes[0])
             self.assertNotIn("other.dll", plan.notes[0])
             self.assertIn(str(goose.parent), plan.notes[0])
-        with patch("agents_status.core.sys.platform", "linux"):
+        with patch("agentup.core.sys.platform", "linux"):
             goose = self.file(".local/bin/goose")
             plan, reason = uninstall_plan(self.status("goose", goose), home=self.home)
             self.assertEqual(plan.notes, ())
@@ -379,7 +379,7 @@ class AddedAgentTests(unittest.TestCase):
         ):
             with self.subTest(key=key):
                 executable = self.file(relative)
-                with patch("agents_status.core._version", return_value="1.0.0"):
+                with patch("agentup.core._version", return_value="1.0.0"):
                     status = scan_agent(SPECS[key], home=self.home, env={**env, "PATH": ""})
                 self.assertEqual((status.status, status.executable), (StatusKind.INSTALLED, executable))
                 executable.unlink()
@@ -395,7 +395,7 @@ class AddedAgentTests(unittest.TestCase):
         with patch.dict(os.environ, self.process_environment):
             self.assertEqual(_version(Path(sys.executable), ("-c", script, str(record)), private_temp=True), "0.1.18")
             directory = Path(record.read_text(encoding="utf-8"))
-            self.assertTrue(directory.name.startswith("agents-status-"))
+            self.assertTrue(directory.name.startswith("agentup-"))
             self.assertFalse(directory.exists())
             self.assertEqual(_version(Path(sys.executable), ("-c", script, str(record))), "0.1.18")
             self.assertEqual(record.read_text(encoding="utf-8"), self.process_environment.get("BUN_TMPDIR", "none"))
@@ -403,7 +403,7 @@ class AddedAgentTests(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "POSIX 실행 권한 검증")
     def test_only_mimo_version_uses_private_temp_directory(self):
         for key in ("mimo", "droid"):
-            with self.subTest(key=key), patch("agents_status.core._version", return_value="1.0.0") as probe:
+            with self.subTest(key=key), patch("agentup.core._version", return_value="1.0.0") as probe:
                 executable = self.file(f"bin/{SPECS[key].binaries[0]}")
                 scan_agent(SPECS[key], home=self.home, env={"PATH": str(executable.parent)})
                 self.assertEqual(probe.call_args.kwargs, {"private_temp": True} if key == "mimo" else {})
@@ -427,7 +427,7 @@ class AddedAgentTests(unittest.TestCase):
             (ReleaseSource("pypi", "mistral-vibe"), {"info": {"version": "3.2.0"}}, "3.2.0",
              "https://pypi.org/pypi/mistral-vibe/json"),
         ):
-            with self.subTest(source=source), patch("agents_status.latest._fetch_json", return_value=payload) as fetch:
+            with self.subTest(source=source), patch("agentup.latest._fetch_json", return_value=payload) as fetch:
                 self.assertEqual(fetch_latest(source), expected)
                 fetch.assert_called_once_with(url)
 
@@ -435,11 +435,11 @@ class AddedAgentTests(unittest.TestCase):
 class DeleteGuidanceAppTests(unittest.IsolatedAsyncioTestCase):
     async def run_delete(self, plan, reason="", key="n"):
         status = AgentStatus(SPECS["goose"], StatusKind.INSTALLED, Path("goose.exe"), "1.61.1", "-")
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[status])), \
-                patch("agents_status.app.latest_versions", return_value=({}, [])), \
-                patch("agents_status.app.uninstall_plan", return_value=(plan, reason)), \
-                patch("agents_status.app.run_uninstall", AsyncMock(return_value=CommandResult(0, "삭제를 완료했습니다."))) as run:
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[status])), \
+                patch("agentup.app.latest_versions", return_value=({}, [])), \
+                patch("agentup.app.uninstall_plan", return_value=(plan, reason)), \
+                patch("agentup.app.run_uninstall", AsyncMock(return_value=CommandResult(0, "삭제를 완료했습니다."))) as run:
+            app = AgentUpApp()
             async with app.run_test(size=(120, 40)) as pilot:
                 # 초기 조회가 끝난 뒤 버튼을 조작하고, 종료 전 삭제 후 재조회까지 완료함.
                 await app.workers.wait_for_complete()

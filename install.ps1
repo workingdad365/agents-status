@@ -7,11 +7,13 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$Repository = 'https://github.com/workingdad365/agents-status-releases'
-$Api = 'https://api.github.com/repos/workingdad365/agents-status-releases'
-$Root = Join-Path $env:LOCALAPPDATA 'agents-status'
+$Repository = 'https://github.com/workingdad365/agentup-releases'
+$Api = 'https://api.github.com/repos/workingdad365/agentup-releases'
+$Root = Join-Path $env:LOCALAPPDATA 'agentup'
 $Bin = Join-Path $Root 'bin'
-$Launcher = Join-Path $Bin 'agents-status.cmd'
+$Launcher = Join-Path $Bin 'agentup.cmd'
+$LegacyRoot = Join-Path $env:LOCALAPPDATA 'agents-status'
+$LegacyBin = Join-Path $LegacyRoot 'bin'
 $Utf8 = New-Object Text.UTF8Encoding($false)
 if ($Version -and $Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw '안정 버전 x.y.z만 허용됨' }
 $Architecture = $env:PROCESSOR_ARCHITECTURE
@@ -19,18 +21,18 @@ if ($env:PROCESSOR_ARCHITEW6432) { $Architecture = $env:PROCESSOR_ARCHITEW6432 }
 if ($Architecture -eq 'ARM64') {
     Write-Warning 'Windows ARM64는 x64 에뮬레이션으로 실행함. 네이티브 ARM64 산출물은 없음.'
 } elseif ($Architecture -ne 'AMD64') { throw '64비트 Windows 필요' }
-$Existing = Get-Command agents-status -ErrorAction SilentlyContinue
+$Existing = Get-Command agentup -ErrorAction SilentlyContinue
 $UvTool = $null
 $UvCommand = Get-Command uv -CommandType Application -ErrorAction SilentlyContinue
 if ($Existing -and $Existing.Source -ne $Launcher) {
     if ($UvCommand) {
         $UvDirectory = & $UvCommand.Source tool dir
         if ($LASTEXITCODE -eq 0) {
-            $Candidate = Join-Path (($UvDirectory -join "`n").Trim()) 'agents-status'
+            $Candidate = Join-Path (($UvDirectory -join "`n").Trim()) 'agentup'
             $Receipt = Join-Path $Candidate 'uv-receipt.toml'
-            $Entry = Join-Path $Candidate 'Scripts\agents-status.exe'
+            $Entry = Join-Path $Candidate 'Scripts\agentup.exe'
             $Listing = @(& $UvCommand.Source tool list --show-paths --color never)
-            if ($LASTEXITCODE -eq 0 -and $Listing -contains "- agents-status ($($Existing.Source))" -and
+            if ($LASTEXITCODE -eq 0 -and $Listing -contains "- agentup ($($Existing.Source))" -and
                 (Test-Path -LiteralPath $Receipt) -and (Test-Path -LiteralPath $Entry) -and
                 -not ((Get-Item -LiteralPath $Candidate).Attributes -band [IO.FileAttributes]::ReparsePoint) -and
                 (Get-FileHash -LiteralPath $Entry).Hash -eq (Get-FileHash -LiteralPath $Existing.Source).Hash) {
@@ -42,7 +44,7 @@ if ($Existing -and $Existing.Source -ne $Launcher) {
         throw "기존 실행기 감지: $($Existing.Source). uv 설치로 확인되지 않아 자동 제거하지 않음. -Migrate로 명시적 전환 가능."
     }
 }
-if ((Test-Path -LiteralPath $Launcher) -and -not $Migrate -and -not (Select-String -LiteralPath $Launcher -Pattern '^rem agents-status managed launcher$' -Quiet)) { throw '기존 실행기를 덮어쓰려면 -Migrate 필요' }
+if ((Test-Path -LiteralPath $Launcher) -and -not $Migrate -and -not (Select-String -LiteralPath $Launcher -Pattern '^rem agentup managed launcher$' -Quiet)) { throw '기존 실행기를 덮어쓰려면 -Migrate 필요' }
 if ((Test-Path -LiteralPath $Bin) -and ((Get-Item -LiteralPath $Bin).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw '실행기 디렉터리 링크 거부' }
 if ((Test-Path -LiteralPath $Root) -and ((Get-Item -LiteralPath $Root).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw '설치 루트 링크 거부' }
 [IO.Directory]::CreateDirectory($Root) | Out-Null
@@ -70,7 +72,7 @@ function Fetch([string]$Address, [string]$Destination) {
         if ($Uri.Scheme -ne 'https' -or $Uri.Host -notin @('github.com', 'api.github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com')) { throw '허용하지 않는 다운로드 주소' }
         $Request = [Net.HttpWebRequest]::Create($Uri)
         $Request.AllowAutoRedirect = $false
-        $Request.UserAgent = 'agents-status-installer'
+        $Request.UserAgent = 'agentup-installer'
         $Request.Timeout = 60000
         $Request.ReadWriteTimeout = 600000
         $Response = $Request.GetResponse()
@@ -100,6 +102,28 @@ function Activate([string]$Source, [string]$Destination) {
     if (Test-Path -LiteralPath $Destination) { [IO.File]::Replace($Source, $Destination, $null) }
     else { [IO.File]::Move($Source, $Destination) }
 }
+# 새 설치가 성공한 뒤에만 이전 이름(agents-status)의 관리형 설치를 정리하며, 실패해도 새 설치는 유지함.
+function Remove-LegacyInstall {
+    $LegacyLauncher = Join-Path $LegacyBin 'agents-status.cmd'
+    if (-not (Test-Path -LiteralPath $LegacyLauncher -PathType Leaf) -or
+        -not (Select-String -LiteralPath $LegacyLauncher -Pattern '^rem agents-status managed launcher$' -Quiet) -or
+        ((Get-Item -LiteralPath $LegacyRoot).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        -not (Test-Path -LiteralPath (Join-Path $LegacyRoot 'current.json') -PathType Leaf)) { return }
+    $UserPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $Kept = @($UserPath -split ';' | Where-Object { $_ -and $_.TrimEnd('\') -ine $LegacyBin.TrimEnd('\') })
+    if ($Kept.Count -ne @($UserPath -split ';' | Where-Object { $_ }).Count) {
+        [Environment]::SetEnvironmentVariable('Path', ($Kept -join ';'), 'User')
+        Write-Host "이전 PATH 항목 삭제: $LegacyBin"
+    }
+    if (Test-Path -LiteralPath (Join-Path $LegacyRoot '.update-lock')) {
+        Write-Warning "이전 설치가 작업 중이어서 보존함. agents-status 종료 후 직접 삭제: $LegacyRoot"
+        return
+    }
+    try {
+        Remove-Item -LiteralPath $LegacyRoot -Recurse -Force
+        Write-Host "이전 설치 삭제: $LegacyRoot"
+    } catch { Write-Warning "이전 설치 삭제 실패(실행 중이면 종료 후 직접 삭제): $LegacyRoot" }
+}
 try {
     [IO.Directory]::CreateDirectory($Stage) | Out-Null
     if (-not $Version) {
@@ -109,7 +133,7 @@ try {
         if ($Release.draft -or $Release.prerelease -or $Release.tag_name -notmatch '^v([0-9]+\.[0-9]+\.[0-9]+)$') { throw '최신 안정 릴리스 확인 실패' }
         $Version = $Matches[1]
     }
-    $Asset = "agents-status-$Version-windows-x86_64.zip"
+    $Asset = "agentup-$Version-windows-x86_64.zip"
     $Base = "$Repository/releases/download/v$Version"
     $Checksums = Join-Path $Stage 'SHA256SUMS'
     $ArchivePath = Join-Path $Stage 'archive.zip'
@@ -129,7 +153,7 @@ try {
         if ($Archive.Entries.Count -eq 0 -or $Archive.Entries.Count -gt 50000) { throw '잘못된 아카이브 크기' }
         foreach ($Entry in $Archive.Entries) {
             $Name = $Entry.FullName
-            if ($Name -notmatch '^agents-status/[A-Za-z0-9_./+@-]+$' -or $Name -match '(^|/)\.{1,2}(/|$)|//|/$' -or ($Name -ne 'agents-status/agents-status.exe' -and -not $Name.StartsWith('agents-status/_internal/'))) { throw "안전하지 않은 아카이브 경로: $Name" }
+            if ($Name -notmatch '^agentup/[A-Za-z0-9_./+@-]+$' -or $Name -match '(^|/)\.{1,2}(/|$)|//|/$' -or ($Name -ne 'agentup/agentup.exe' -and -not $Name.StartsWith('agentup/_internal/'))) { throw "안전하지 않은 아카이브 경로: $Name" }
             foreach ($Part in $Name.Split('/')) {
                 if ($Part.EndsWith('.') -or $Part -match '^(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)') { throw '예약된 Windows 경로 거부' }
             }
@@ -145,8 +169,8 @@ try {
             [IO.Compression.ZipFileExtensions]::ExtractToFile($Entry, $Destination, $false)
         }
     } finally { $Archive.Dispose() }
-    $Payload = Join-Path $Extracted 'agents-status'
-    $Executable = Join-Path $Payload 'agents-status.exe'
+    $Payload = Join-Path $Extracted 'agentup'
+    $Executable = Join-Path $Payload 'agentup.exe'
     if (-not (Test-Path -LiteralPath (Join-Path $Payload '_internal') -PathType Container)) { throw '잘못된 onedir 구조' }
     Smoke $Executable $Version
     $Target = Join-Path $Versions $Version
@@ -156,7 +180,7 @@ try {
         Copy-Item -LiteralPath $Existing.Source -Destination (Join-Path $Stage 'old-uv-launcher')
         $RestoreUv = $true
         Write-Host '기존 uv 설치 제거 후 릴리스 설치로 전환함.'
-        & $UvCommand.Source tool uninstall agents-status
+        & $UvCommand.Source tool uninstall agentup
         if ($LASTEXITCODE -ne 0) { throw '기존 uv 설치 제거 실패' }
         if ((Test-Path -LiteralPath (Join-Path $UvTool 'uv-receipt.toml')) -or (Test-Path -LiteralPath $Existing.Source)) {
             throw '기존 uv 설치가 남아 있어 전환 중단'
@@ -168,19 +192,19 @@ try {
     if ($HadBin) { Copy-Item -LiteralPath $Bin -Destination (Join-Path $Stage 'old-bin') -Recurse }
     [IO.Directory]::CreateDirectory($Bin) | Out-Null
     $LaunchScript = @'
-# agents-status managed launcher
+# agentup managed launcher
 $ErrorActionPreference = 'Stop'
 try {
     $Root = Split-Path -Parent $PSScriptRoot
     $Selector = Get-Content -LiteralPath (Join-Path $Root 'current.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($Selector.version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'current.json 오류' }
-    $env:AGENTS_STATUS_INSTALL_ROOT = $Root
-    $Executable = Join-Path $Root ('versions\' + $Selector.version + '\agents-status.exe')
+    $env:AGENTUP_INSTALL_ROOT = $Root
+    $Executable = Join-Path $Root ('versions\' + $Selector.version + '\agentup.exe')
     & $Executable @args
     exit $LASTEXITCODE
 } catch { Write-Error $_; exit 1 }
 '@
-    $CommandScript = "@echo off`r`nrem agents-status managed launcher`r`npowershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File `"%~dp0launch.ps1`" %*`r`nexit /b %errorlevel%`r`n"
+    $CommandScript = "@echo off`r`nrem agentup managed launcher`r`npowershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File `"%~dp0launch.ps1`" %*`r`nexit /b %errorlevel%`r`n"
     [IO.File]::WriteAllText((Join-Path $Bin 'launch.ps1'), $LaunchScript, (New-Object Text.UTF8Encoding($true)))
     [IO.File]::WriteAllText($Launcher, $CommandScript, [Text.Encoding]::ASCII)
     $Next = Join-Path $Stage 'current.json'
@@ -196,7 +220,8 @@ try {
         $env:Path = $Bin + ';' + $env:Path
     }
     $Success = $true
-    Write-Host "설치 완료: $Version`n실행: $Launcher`n새 터미널에서 agents-status 사용. 기존 터미널은 사용자 PATH를 다시 읽어야 함."
+    try { Remove-LegacyInstall } catch { Write-Warning "이전 설치 정리 실패: $_" }
+    Write-Host "설치 완료: $Version`n실행: $Launcher`n새 터미널에서 agentup 사용. 기존 터미널은 사용자 PATH를 다시 읽어야 함."
     if ($Migrate -and -not $UvTool -and $Existing -and $Existing.Source -ne $Launcher) { Write-Warning "기존 설치는 보존됨: $($Existing.Source). PATH 우선순위 확인 필요." }
 } finally {
     if (-not $Success) {

@@ -5,13 +5,13 @@ from unittest.mock import AsyncMock, patch
 from textual.geometry import Offset
 from textual.selection import Selection
 
-from agents_status.app import AgentsStatusApp, SelectableRichLog
+from agentup.app import AgentUpApp, SelectableRichLog
 
 
 class ClipboardTests(unittest.IsolatedAsyncioTestCase):
     async def test_macos_native_copy_reports_success_only_after_pbcopy_succeeds(self):
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.app.latest_versions", return_value=({}, [])):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[])), patch("agentup.app.latest_versions", return_value=({}, [])):
+            app = AgentUpApp()
             async with app.run_test() as pilot:
                 # 초기 조회가 로그에 쓰는 완료 메시지가 테스트 중인 로그 내용을 바꾸지 않도록 먼저 기다림.
                 await app.workers.wait_for_complete()
@@ -22,7 +22,7 @@ class ClipboardTests(unittest.IsolatedAsyncioTestCase):
                 await pilot.pause()
                 app.screen.selections = {log: Selection(Offset(0, 0), Offset(5, 0))}
                 for error in (None, OSError("missing"), subprocess.CalledProcessError(1, "pbcopy"), subprocess.TimeoutExpired("pbcopy", 5)):
-                    with self.subTest(error=error), patch("agents_status.app.sys.platform", "darwin"), patch("agents_status.app.subprocess.run", side_effect=error) as run, patch.object(app, "notify") as notify:
+                    with self.subTest(error=error), patch("agentup.app.sys.platform", "darwin"), patch("agentup.app.subprocess.run", side_effect=error) as run, patch.object(app, "notify") as notify:
                         app.copy_selection()
                         await app.workers.wait_for_complete()
                         self.assertEqual(run.call_args.args[0], ["/usr/bin/pbcopy"])
@@ -31,8 +31,8 @@ class ClipboardTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(notify.call_args.kwargs.get("severity"), "error" if error else None)
 
     async def test_drag_scrolls_beyond_viewport_in_both_directions_and_stops(self):
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.app.latest_versions", return_value=({}, [])), patch("agents_status.app.sys.platform", "linux"):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[])), patch("agentup.app.latest_versions", return_value=({}, [])), patch("agentup.app.sys.platform", "linux"):
+            app = AgentUpApp()
             async with app.run_test(size=(80, 30)) as pilot:
                 # 초기 조회가 로그에 쓰는 완료 메시지가 테스트 중인 로그 내용을 바꾸지 않도록 먼저 기다림.
                 await app.workers.wait_for_complete()
@@ -64,8 +64,8 @@ class ClipboardTests(unittest.IsolatedAsyncioTestCase):
                         self.assertIsNone(app.mouse_captured)
 
     async def test_drag_scrolls_horizontally_and_copies_original_text(self):
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.app.latest_versions", return_value=({}, [])), patch("agents_status.app.sys.platform", "linux"):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[])), patch("agentup.app.latest_versions", return_value=({}, [])), patch("agentup.app.sys.platform", "linux"):
+            app = AgentUpApp()
             async with app.run_test(size=(80, 30)) as pilot:
                 # 초기 조회가 로그에 쓰는 완료 메시지가 테스트 중인 로그 내용을 바꾸지 않도록 먼저 기다림.
                 await app.workers.wait_for_complete()
@@ -107,8 +107,8 @@ class ClipboardTests(unittest.IsolatedAsyncioTestCase):
                             self.assertIsNone(app.mouse_captured)
 
     async def test_drag_scrolls_both_axes_at_corners_and_stops_at_limits(self):
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.app.latest_versions", return_value=({}, [])), patch("agents_status.app.sys.platform", "linux"):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[])), patch("agentup.app.latest_versions", return_value=({}, [])), patch("agentup.app.sys.platform", "linux"):
+            app = AgentUpApp()
             async with app.run_test(size=(80, 30)) as pilot:
                 # 초기 조회가 로그에 쓰는 완료 메시지가 테스트 중인 로그 내용을 바꾸지 않도록 먼저 기다림.
                 await app.workers.wait_for_complete()

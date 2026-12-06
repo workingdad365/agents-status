@@ -9,9 +9,9 @@ from unittest.mock import AsyncMock, patch
 
 from textual.widgets import Button, Checkbox, DataTable, LoadingIndicator, RichLog
 
-from agents_status.app import AgentsStatusApp
-from agents_status.core import AGENTS, AgentStatus, StatusKind
-from agents_status.instructions import (
+from agentup.app import AgentUpApp
+from agentup.core import AGENTS, AgentStatus, StatusKind
+from agentup.instructions import (
     MARK_BEGIN, MARK_END, SyncResult, _atomic_write,
     default_instructions_path, restore_bundled_instructions, sync_instructions,
 )
@@ -141,7 +141,7 @@ class InstructionsTests(unittest.TestCase):
                 raise PermissionError("접근 거부")
             _atomic_write(destination, content)
 
-        with patch("agents_status.instructions._atomic_write", side_effect=write):
+        with patch("agentup.instructions._atomic_write", side_effect=write):
             results = self.sync("claude", "codex")
         self.assertEqual([result.outcome for result in results], ["error", "copy"])
         self.assertEqual(codex.read_text(encoding="utf-8"), SOURCE)
@@ -177,7 +177,7 @@ class InstructionsTests(unittest.TestCase):
     def test_crush_xdg_paths_and_binary_only_installation(self):
         config = self.home / "config"
         self.env["XDG_CONFIG_HOME"] = str(config)
-        with patch("agents_status.instructions._which", return_value="/bin/crush"):
+        with patch("agentup.instructions._which", return_value="/bin/crush"):
             result = self.sync("crush")[0]
         self.assertEqual(result.outcome, "copy")
         self.assertEqual(result.destination, config / "crush/CRUSH.md")
@@ -197,7 +197,7 @@ class InstructionsTests(unittest.TestCase):
         local = self.home / "local"
         (local / "hermes").mkdir(parents=True)
         self.env["LOCALAPPDATA"] = str(local)
-        with patch("agents_status.core.sys.platform", "win32"):
+        with patch("agentup.core.sys.platform", "win32"):
             result = self.sync("hermes")[0]
         self.assertEqual(result.outcome, "merge")
         self.assertEqual(result.destination, local / "hermes/SOUL.md")
@@ -209,10 +209,10 @@ class InstructionsTests(unittest.TestCase):
         self.assertEqual(source.name, "GLOBAL_INSTRUCTIONS.md")
 
     def test_restore_bundle_creates_and_overwrites_persistent_user_copy(self):
-        destination = self.home / "config/agents-status/GLOBAL_INSTRUCTIONS.md"
+        destination = self.home / "config/agentup/GLOBAL_INSTRUCTIONS.md"
         data = b"\xef\xbb\xbf" + SOURCE.replace("\n", "\r\n").encode("utf-8")
         self.source.write_bytes(data)
-        with patch("agents_status.instructions.bundled_instructions_path", return_value=self.source), patch("agents_status.instructions.user_instructions_path", return_value=destination):
+        with patch("agentup.instructions.bundled_instructions_path", return_value=self.source), patch("agentup.instructions.user_instructions_path", return_value=destination):
             for existing in (None, "사용자 편집본"):
                 with self.subTest(existing=existing):
                     if existing is not None:
@@ -224,7 +224,7 @@ class InstructionsTests(unittest.TestCase):
 
     def test_invalid_bundle_preserves_user_copy(self):
         destination = self.write("config/GLOBAL_INSTRUCTIONS.md", "사용자 편집본")
-        with patch("agents_status.instructions.bundled_instructions_path", return_value=self.source), patch("agents_status.instructions.user_instructions_path", return_value=destination):
+        with patch("agentup.instructions.bundled_instructions_path", return_value=self.source), patch("agentup.instructions.user_instructions_path", return_value=destination):
             for data in (b"", b"  \n", b"\xff", MARK_BEGIN.encode(), MARK_END.encode()):
                 with self.subTest(data=data):
                     self.source.write_bytes(data)
@@ -238,7 +238,7 @@ class InstructionsTests(unittest.TestCase):
 
     def test_failed_bundle_restore_preserves_user_copy(self):
         destination = self.write("config/GLOBAL_INSTRUCTIONS.md", "사용자 편집본")
-        with patch("agents_status.instructions.bundled_instructions_path", return_value=self.source), patch("agents_status.instructions.user_instructions_path", return_value=destination), patch("pathlib.Path.replace", side_effect=PermissionError("접근 거부")):
+        with patch("agentup.instructions.bundled_instructions_path", return_value=self.source), patch("agentup.instructions.user_instructions_path", return_value=destination), patch("pathlib.Path.replace", side_effect=PermissionError("접근 거부")):
             with self.assertRaises(PermissionError):
                 restore_bundled_instructions()
         self.assertEqual(destination.read_text(encoding="utf-8"), "사용자 편집본")
@@ -251,8 +251,8 @@ class SyncAppTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_selected_and_all_buttons_use_correct_targets(self):
         source = Path("/tmp/custom-instructions.md")
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=self.statuses())), patch("agents_status.app.sync_instructions", return_value=[]) as sync, patch("agents_status.app.restore_bundled_instructions") as restore:
-            app = AgentsStatusApp(source)
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=self.statuses())), patch("agentup.app.sync_instructions", return_value=[]) as sync, patch("agentup.app.restore_bundled_instructions") as restore:
+            app = AgentUpApp(source)
             async with app.run_test(size=(80, 30)) as pilot:
                 await pilot.pause()
                 checkbox = app.query_one("#overwrite-instructions", Checkbox)
@@ -285,8 +285,8 @@ class SyncAppTests(unittest.IsolatedAsyncioTestCase):
             def sync(source, specs):
                 return sync_instructions(source, specs, home=home, env={"PATH": ""})
 
-            with patch("agents_status.instructions.bundled_instructions_path", return_value=bundled), patch("agents_status.instructions.user_instructions_path", return_value=edited), patch("agents_status.app.user_instructions_path", return_value=edited), patch("agents_status.app.scan_agents", AsyncMock(return_value=self.statuses())), patch("agents_status.app.sync_instructions", side_effect=sync):
-                app = AgentsStatusApp()
+            with patch("agentup.instructions.bundled_instructions_path", return_value=bundled), patch("agentup.instructions.user_instructions_path", return_value=edited), patch("agentup.app.user_instructions_path", return_value=edited), patch("agentup.app.scan_agents", AsyncMock(return_value=self.statuses())), patch("agentup.app.sync_instructions", side_effect=sync):
+                app = AgentUpApp()
                 async with app.run_test(size=(120, 30)) as pilot:
                     await pilot.pause()
                     checkbox = app.query_one("#overwrite-instructions", Checkbox)
@@ -308,7 +308,7 @@ class SyncAppTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual((home / ".codex/AGENTS.md").read_text(encoding="utf-8"), SOURCE)
                     self.assertEqual(app.instructions_source, bundled)
                     self.assertEqual(default_instructions_path(), bundled)
-                    with patch("agents_status.app.shutil.which", return_value="editor"), patch("agents_status.app.subprocess.run") as run, patch.object(app, "suspend", side_effect=nullcontext):
+                    with patch("agentup.app.shutil.which", return_value="editor"), patch("agentup.app.subprocess.run") as run, patch.object(app, "suspend", side_effect=nullcontext):
                         await pilot.click("#edit-instructions")
                         run.assert_called_once_with(["editor", str(edited)], check=True)
                     checkbox.value = False
@@ -317,7 +317,7 @@ class SyncAppTests(unittest.IsolatedAsyncioTestCase):
                     await app.workers.wait_for_complete()
                     self.assertEqual((home / ".codex/AGENTS.md").read_bytes(), bundled.read_bytes())
                     self.assertEqual(edited.read_text(encoding="utf-8"), SOURCE)
-                    self.assertEqual(AgentsStatusApp().instructions_source, bundled)
+                    self.assertEqual(AgentUpApp().instructions_source, bundled)
                     self.assertIn("배포 지침으로 사용자 편집본 덮어씀", "\n".join(line.text for line in app.query_one(RichLog).lines))
 
     async def test_checked_sync_creates_user_copy_and_keeps_following_bundle(self):
@@ -326,8 +326,8 @@ class SyncAppTests(unittest.IsolatedAsyncioTestCase):
             bundled = home / "bundled.md"
             bundled.write_text(SOURCE, encoding="utf-8")
             edited = home / "config/GLOBAL_INSTRUCTIONS.md"
-            with patch("agents_status.instructions.bundled_instructions_path", return_value=bundled), patch("agents_status.instructions.user_instructions_path", return_value=edited), patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.app.sync_instructions", return_value=[]) as sync:
-                app = AgentsStatusApp()
+            with patch("agentup.instructions.bundled_instructions_path", return_value=bundled), patch("agentup.instructions.user_instructions_path", return_value=edited), patch("agentup.app.scan_agents", AsyncMock(return_value=[])), patch("agentup.app.sync_instructions", return_value=[]) as sync:
+                app = AgentUpApp()
                 async with app.run_test(size=(120, 30)) as pilot:
                     await pilot.pause()
                     self.assertEqual(app.instructions_source, bundled)
@@ -345,8 +345,8 @@ class SyncAppTests(unittest.IsolatedAsyncioTestCase):
             bundled.write_bytes(b"")
             edited = home / "edited.md"
             edited.write_text("사용자 편집본", encoding="utf-8")
-            with patch("agents_status.instructions.bundled_instructions_path", return_value=bundled), patch("agents_status.instructions.user_instructions_path", return_value=edited), patch("agents_status.app.scan_agents", AsyncMock(return_value=self.statuses())), patch("agents_status.app.sync_instructions") as sync:
-                app = AgentsStatusApp()
+            with patch("agentup.instructions.bundled_instructions_path", return_value=bundled), patch("agentup.instructions.user_instructions_path", return_value=edited), patch("agentup.app.scan_agents", AsyncMock(return_value=self.statuses())), patch("agentup.app.sync_instructions") as sync:
+                app = AgentUpApp()
                 async with app.run_test(size=(120, 30)) as pilot:
                     await pilot.pause()
                     await pilot.click("#overwrite-instructions")
@@ -372,8 +372,8 @@ class SyncAppTests(unittest.IsolatedAsyncioTestCase):
             def sync(source, specs):
                 return sync_instructions(source, specs, home=home, env={"PATH": ""})
 
-            with patch("agents_status.app.scan_agents", AsyncMock(return_value=self.statuses())), patch("agents_status.app.sync_instructions", side_effect=sync):
-                app = AgentsStatusApp(source)
+            with patch("agentup.app.scan_agents", AsyncMock(return_value=self.statuses())), patch("agentup.app.sync_instructions", side_effect=sync):
+                app = AgentUpApp(source)
                 async with app.run_test(size=(80, 30)) as pilot:
                     await pilot.pause()
                     await pilot.click("#sync")
@@ -397,8 +397,8 @@ class SyncAppTests(unittest.IsolatedAsyncioTestCase):
             release.wait(timeout=10)
             return []
 
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=self.statuses())) as scan, patch("agents_status.app.sync_instructions", side_effect=sync) as run:
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=self.statuses())) as scan, patch("agentup.app.sync_instructions", side_effect=sync) as run:
+            app = AgentUpApp()
             async with app.run_test(size=(80, 30)) as pilot:
                 await pilot.pause()
                 await pilot.click("#sync")
@@ -422,8 +422,8 @@ class SyncAppTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(app.query_one("#overwrite-instructions", Checkbox).disabled)
 
     async def test_source_error_is_logged_and_controls_recover(self):
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=self.statuses())), patch("agents_status.app.sync_instructions", side_effect=FileNotFoundError("원본 없음")):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=self.statuses())), patch("agentup.app.sync_instructions", side_effect=FileNotFoundError("원본 없음")):
+            app = AgentUpApp()
             async with app.run_test(size=(80, 30)) as pilot:
                 await pilot.pause()
                 app.query_one("#sync-all").scroll_visible(animate=False)
@@ -438,8 +438,8 @@ class SyncAppTests(unittest.IsolatedAsyncioTestCase):
     async def test_partial_failure_is_reported_with_counts(self):
         results = [SyncResult("Claude", Path("CLAUDE.md"), "copy"),
                    SyncResult("Codex CLI", Path("AGENTS.md"), "error", "접근 거부")]
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=self.statuses())), patch("agents_status.app.sync_instructions", return_value=results):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=self.statuses())), patch("agentup.app.sync_instructions", return_value=results):
+            app = AgentUpApp()
             async with app.run_test(size=(80, 30)) as pilot:
                 await pilot.pause()
                 app.query_one("#sync-all").scroll_visible(animate=False)

@@ -6,12 +6,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from agents_status.browser import RELEASE_PAGES
-from agents_status.core import (
+from agentup.browser import RELEASE_PAGES
+from agentup.core import (
     AGENTS, AgentStatus, StatusKind, config_paths, install_command, uninstall_plan, update_command,
 )
-from agents_status.instructions import sync_instructions
-from agents_status.latest import ReleaseSource, release_source
+from agentup.instructions import sync_instructions
+from agentup.latest import ReleaseSource, release_source
 
 
 SPECS = {spec.key: spec for spec in AGENTS}
@@ -25,7 +25,7 @@ class ClineTests(unittest.TestCase):
         environment = patch.dict(os.environ, {"HOME": str(self.home)}, clear=True)
         environment.start()
         self.addCleanup(environment.stop)
-        platform = patch("agents_status.core.sys.platform", "linux")
+        platform = patch("agentup.core.sys.platform", "linux")
         platform.start()
         self.addCleanup(platform.stop)
 
@@ -104,7 +104,7 @@ class ClineTests(unittest.TestCase):
         self.assertEqual(plan.command.argv, (str(npm), "uninstall", "--global", "--prefix", str(prefix), "cline"))
         self.assertEqual(plan.prepare.argv, (str(executable), "hub", "stop"))
         missing = AgentStatus(SPECS["cline"], StatusKind.MISSING, None, "-", "-")
-        with patch("agents_status.core._which", return_value="/usr/bin/npm"):
+        with patch("agentup.core._which", return_value="/usr/bin/npm"):
             command, reason = install_command(missing)
         self.assertEqual(command.argv, ("/usr/bin/npm", "install", "--global", *options, "cline@latest"))
 

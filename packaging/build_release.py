@@ -14,7 +14,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from agents_status import __version__
+from agentup import __version__
 
 
 def target() -> tuple[str, str]:
@@ -60,14 +60,14 @@ def main() -> None:
     os.environ.setdefault("PYTHONHASHSEED", "0")
     subprocess.run([
         sys.executable, "-m", "PyInstaller", "--clean", "--noconfirm",
-        str(ROOT / "packaging" / "agents-status.spec"),
+        str(ROOT / "packaging" / "agentup.spec"),
     ], cwd=ROOT, check=True)
-    directory = ROOT / "dist" / "agents-status"
-    executable = directory / ("agents-status.exe" if system == "windows" else "agents-status")
+    directory = ROOT / "dist" / "agentup"
+    executable = directory / ("agentup.exe" if system == "windows" else "agentup")
     smoke(executable)
     destination = ROOT / "release"
     destination.mkdir(exist_ok=True)
-    artifact = destination / f"agents-status-{__version__}-{system}-{arch}.zip"
+    artifact = destination / f"agentup-{__version__}-{system}-{arch}.zip"
     with zipfile.ZipFile(artifact, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for source in bundled_files(directory):
             # macOS 프레임워크의 디렉터리 링크까지 일반 파일로 펼침.
@@ -87,7 +87,7 @@ def main() -> None:
             archive.extractall(temporary)
             for member in archive.infolist():
                 Path(temporary, member.filename).chmod(member.external_attr >> 16 & 0o777)
-        smoke(Path(temporary, "agents-status", executable.name))
+        smoke(Path(temporary, "agentup", executable.name))
     with artifact.open("rb") as stream:
         checksum = hashlib.file_digest(stream, "sha256").hexdigest()
     artifact.with_suffix(".zip.sha256").write_text(f"{checksum}  {artifact.name}\n", encoding="ascii")

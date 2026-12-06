@@ -23,7 +23,7 @@ from .self_update import _ssl_context
 LATEST_TIMEOUT = 10
 CACHE_SECONDS = 3600
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
-OFFLINE_VARIABLE = "AGENTS_STATUS_OFFLINE"
+OFFLINE_VARIABLE = "AGENTUP_OFFLINE"
 LOOKUP_FAILED = "확인 실패"
 
 # 문장 끝 마침표("Copilot CLI 1.0.117.")는 허용하고 네 번째 숫자 마디나 해시 접미사는 제외함.
@@ -158,7 +158,7 @@ def _source_url(source: ReleaseSource) -> str:
 
 
 def _fetch(url: str, accept: str) -> bytes:
-    request = urllib.request.Request(url, headers={"User-Agent": f"agents-status/{__version__}", "Accept": accept})
+    request = urllib.request.Request(url, headers={"User-Agent": f"agentup/{__version__}", "Accept": accept})
     opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=_ssl_context()))
     try:
         with opener.open(request, timeout=LATEST_TIMEOUT) as response:

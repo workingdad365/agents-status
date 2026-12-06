@@ -5,7 +5,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from agents_status import __version__
+from agentup import __version__
 
 TARGETS = (
     ("linux", "x86_64"), ("linux", "aarch64"),
@@ -13,7 +13,7 @@ TARGETS = (
 )
 lines = []
 for system, arch in TARGETS:
-    name = f"agents-status-{__version__}-{system}-{arch}.zip"
+    name = f"agentup-{__version__}-{system}-{arch}.zip"
     artifact = ROOT / "release" / name
     with artifact.open("rb") as stream:
         checksum = hashlib.sha256()

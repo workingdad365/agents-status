@@ -8,11 +8,11 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from agents_status.core import (
+from agentup.core import (
     AGENTS, AgentStatus, StatusKind, UpdateCommand, config_paths, install_command,
     run_uninstall, run_update, scan_agent, uninstall_plan, update_command,
 )
-from agents_status.instructions import sync_instructions
+from agentup.instructions import sync_instructions
 
 
 SPECS = {spec.key: spec for spec in AGENTS}
@@ -44,10 +44,10 @@ class NewAgentTests(unittest.IsolatedAsyncioTestCase):
             ("qwen", "qwen-code-assets.oss-cn-hangzhou.aliyuncs.com", ("update",)),
             ("qoder", "qoder.com", ("update",)),
         ):
-            with self.subTest(key=key), patch("agents_status.core._which", side_effect=lambda name: name):
+            with self.subTest(key=key), patch("agentup.core._which", side_effect=lambda name: name):
                 status = self.status(key, self.home / SPECS[key].binaries[0])
                 for platform in ("linux", "darwin", "win32"):
-                    with patch("agents_status.core.sys.platform", platform):
+                    with patch("agentup.core.sys.platform", platform):
                         command, reason = install_command(status)
                         self.assertEqual(reason, "")
                         self.assertIn(host, command.display)
@@ -59,7 +59,7 @@ class NewAgentTests(unittest.IsolatedAsyncioTestCase):
                             self.assertIn(f"& '{status.executable}' update", command.argv[-1])
                         else:
                             self.assertEqual(command.argv[1:], args)
-            with patch("agents_status.core._which", return_value=None):
+            with patch("agentup.core._which", return_value=None):
                 self.assertIsNone(install_command(status)[0])
 
     def test_config_provider_and_instruction_overrides(self):
@@ -209,7 +209,7 @@ class NewAgentTests(unittest.IsolatedAsyncioTestCase):
                 with self.subTest(action=action, code=code):
                     destination = self.home / f"{action}-{code}"
                     env = {**environment, "QWEN_TEST_EXTRACT": str(destination), "QWEN_TEST_EXIT_CODE": str(code)}
-                    with patch.dict(os.environ, env, clear=True), patch("agents_status.core._which", return_value=shell):
+                    with patch.dict(os.environ, env, clear=True), patch("agentup.core._which", return_value=shell):
                         executable = {"standalone-wrapper": wrapper, "standalone-direct": inner}.get(action, launcher)
                         status = self.status("qwen", executable)
                         command, reason = (install_command if action == "install" else update_command)(status)
@@ -232,7 +232,7 @@ class NewAgentTests(unittest.IsolatedAsyncioTestCase):
         for version in ("", "latest", "1.2.3; Write-Output invalid", "1.2.3", "1.2.2"):
             with self.subTest(no_install_version=version):
                 env = {**environment, "QWEN_TEST_VERSION": version}
-                with patch.dict(os.environ, env, clear=True), patch("agents_status.core._which", return_value=shell):
+                with patch.dict(os.environ, env, clear=True), patch("agentup.core._which", return_value=shell):
                     command, _ = update_command(self.status("qwen", wrapper))
                     command = UpdateCommand((*command.argv[:-1], stub + command.argv[-1]), command.display)
                     result = await run_update(command, timeout=30)
@@ -278,7 +278,7 @@ class NewAgentTests(unittest.IsolatedAsyncioTestCase):
             self.skipTest("PowerShell이 없음")
         self.file(".qoder/bin/qodercli/qodercli.exe", b"MZ")
         self.file(".qoder/entry/qoder.cmd", b"@echo off")
-        with patch("agents_status.core._which", return_value=shell):
+        with patch("agentup.core._which", return_value=shell):
             command, reason = install_command(self.status("qoder", None))
         self.assertEqual(reason, "")
         # 사용자 레지스트리 대신 자식 프로세스 PATH를 사용하고 공식 설치 응답을 대체함.
@@ -317,7 +317,7 @@ class NewAgentTests(unittest.IsolatedAsyncioTestCase):
             }
             for key, relative in paths.items():
                 executable = self.file(relative)
-                with self.subTest(platform=platform, key=key), patch("agents_status.core.sys.platform", platform), patch("agents_status.core._which", return_value=None), patch("agents_status.core._version", return_value="1.2.3"):
+                with self.subTest(platform=platform, key=key), patch("agentup.core.sys.platform", platform), patch("agentup.core._which", return_value=None), patch("agentup.core._version", return_value="1.2.3"):
                     status = scan_agent(SPECS[key], home=self.home, env={})
                     self.assertEqual(status.executable, executable)
                     self.assertEqual(status.version, "1.2.3")
@@ -357,7 +357,7 @@ class NewAgentTests(unittest.IsolatedAsyncioTestCase):
 
     def test_windows_native_qoder_uninstall(self):
         binary = self.file(".local/bin/qodercli.exe", b"MZ\x00\x00")
-        with patch("agents_status.core.sys.platform", "win32"):
+        with patch("agentup.core.sys.platform", "win32"):
             plan, reason = uninstall_plan(self.status("qoder", binary), home=self.home)
         self.assertEqual(reason, "")
         self.assertEqual(plan.paths, (binary,))
@@ -367,7 +367,7 @@ class NewAgentTests(unittest.IsolatedAsyncioTestCase):
         version = self.file(".qoder/bin/qodercli/qodercli-1.1.73.exe", b"MZ\x00\x00")
         settings = self.file(".qoder/settings.json", b"{}")
         other = self.file(".qoder/bin/other.exe", b"MZ\x00\x00")
-        with patch("agents_status.core.sys.platform", "win32"), patch("agents_status.core._which", return_value=None), patch("agents_status.core._version", return_value="1.1.73"):
+        with patch("agentup.core.sys.platform", "win32"), patch("agentup.core._which", return_value=None), patch("agentup.core._version", return_value="1.1.73"):
             status = scan_agent(SPECS["qoder"], home=self.home, env={"PATH": ""})
             self.assertEqual(status.status, StatusKind.INSTALLED)
             self.assertEqual(status.executable, binary)
@@ -378,7 +378,7 @@ class NewAgentTests(unittest.IsolatedAsyncioTestCase):
             plan, reason = uninstall_plan(status, home=self.home)
             self.assertEqual(reason, "")
             self.assertEqual(plan.paths, (binary.parent,))
-            with patch("agents_status.core._clean_user_environment", return_value=[]):
+            with patch("agentup.core._clean_user_environment", return_value=[]):
                 self.assertEqual((await run_uninstall(plan)).returncode, 0)
             self.assertEqual(scan_agent(SPECS["qoder"], home=self.home, env={"PATH": ""}).status, StatusKind.CONFIG_ONLY)
         self.assertFalse(binary.exists())

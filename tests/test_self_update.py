@@ -15,7 +15,7 @@ from unittest.mock import MagicMock, patch
 import urllib.error
 import zipfile
 
-from agents_status import self_update as update
+from agentup import self_update as update
 
 
 class UpdateTests(unittest.TestCase):
@@ -23,7 +23,7 @@ class UpdateTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.home = Path(temporary.name)
-        self.root = self.home / "agents-status"
+        self.root = self.home / "agentup"
         self.root.mkdir()
         self.version = "1.0.13"
         self.old = "1.0.12"
@@ -63,8 +63,8 @@ class UpdateTests(unittest.TestCase):
     def archive_bytes(self, extras=()):
         stream = io.BytesIO()
         with zipfile.ZipFile(stream, "w") as archive:
-            archive.writestr("agents-status/" + update._executable_name(), b"new executable")
-            archive.writestr("agents-status/_internal/data", b"bundled data")
+            archive.writestr("agentup/" + update._executable_name(), b"new executable")
+            archive.writestr("agentup/_internal/data", b"bundled data")
             for name, content in extras:
                 if isinstance(name, str):
                     raw_name = name
@@ -102,11 +102,11 @@ class UpdateTests(unittest.TestCase):
     def test_platform_asset_names(self):
         for system, machine, expected in (("Linux", "aarch64", "linux-aarch64"), ("Windows", "AMD64", "windows-x86_64"), ("Darwin", "arm64", "macos-aarch64")):
             with self.subTest(system=system), patch.object(update.platform, "system", return_value=system), patch.object(update.platform, "machine", return_value=machine):
-                self.assertEqual(update._platform_asset(self.version), f"agents-status-{self.version}-{expected}.zip")
+                self.assertEqual(update._platform_asset(self.version), f"agentup-{self.version}-{expected}.zip")
 
     def test_windows_arm_host_uses_frozen_x64_runtime_asset(self):
         with patch.object(update.platform, "system", return_value="Windows"), patch.object(update.platform, "machine", return_value="ARM64"), patch.object(update.sysconfig, "get_platform", return_value="win-amd64"):
-            self.assertEqual(update._platform_asset(self.version), f"agents-status-{self.version}-windows-x86_64.zip")
+            self.assertEqual(update._platform_asset(self.version), f"agentup-{self.version}-windows-x86_64.zip")
 
     def test_each_check_observes_new_release_without_downgrade(self):
         responses = [
@@ -239,8 +239,8 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(list((self.root / ".staging").iterdir()), [])
 
     def test_archive_traversal_symlink_reserved_and_duplicates_rejected(self):
-        names = ["../escape", "agents-status/../../escape", "/absolute", "other/file", "agents-status/a\\b", "agents-status/C:bad", "agents-status/CON", "agents-status/dot.", "agents-status/./file", "agents-status//file", "agents-status/_internal/DATA"]
-        symlink = zipfile.ZipInfo("agents-status/link")
+        names = ["../escape", "agentup/../../escape", "/absolute", "other/file", "agentup/a\\b", "agentup/C:bad", "agentup/CON", "agentup/dot.", "agentup/./file", "agentup//file", "agentup/_internal/DATA"]
+        symlink = zipfile.ZipInfo("agentup/link")
         symlink.create_system = 3
         symlink.external_attr = (stat.S_IFLNK | 0o777) << 16
         for name in [*names, symlink]:
@@ -260,7 +260,7 @@ class UpdateTests(unittest.TestCase):
     def test_missing_internal_directory_rejected(self):
         stream = io.BytesIO()
         with zipfile.ZipFile(stream, "w") as archive:
-            archive.writestr("agents-status/" + update._executable_name(), b"binary")
+            archive.writestr("agentup/" + update._executable_name(), b"binary")
         with self.assertRaises(update.UpdateError):
             self.prepare(stream.getvalue())
         self.assert_preserved()

@@ -12,12 +12,12 @@ from unittest.mock import AsyncMock, patch
 from rich.text import Text
 from textual.widgets import Button, DataTable, RichLog
 
-from agents_status.app import AgentsStatusApp, ConfirmDelete, ConfirmQuit, ConfirmUpdate, platform_name
-from agents_status.core import (
+from agentup.app import AgentUpApp, ConfirmDelete, ConfirmQuit, ConfirmUpdate, platform_name
+from agentup.core import (
     AGENTS, AgentStatus, CommandResult, StatusKind, UninstallPlan, UpdateCommand,
     config_paths, install_command, run_uninstall, run_update, scan_agent, uninstall_plan, update_command,
 )
-from agents_status.core import _clean_user_environment, _version
+from agentup.core import _clean_user_environment, _version
 
 
 SPECS = {spec.key: spec for spec in AGENTS}
@@ -60,7 +60,7 @@ class ProviderTests(unittest.TestCase):
                 ("win32", {"CRUSH_GLOBAL_DATA": str(home / "missing")}, "unknown"),
             )
             for platform, env, expected in cases:
-                with self.subTest(platform=platform, env=env), patch("agents_status.core.sys.platform", platform):
+                with self.subTest(platform=platform, env=env), patch("agentup.core.sys.platform", platform):
                     self.assertEqual(SPECS["crush"].provider_probe(home, env), expected)
 
     def status(self, key, files, extra_env=None):
@@ -145,11 +145,11 @@ class ProviderTests(unittest.TestCase):
             status = scan_agent(SPECS["hermes"], home=home, env=env, path="")
             self.assertEqual(status.status, StatusKind.CONFIG_ONLY)
             self.assertEqual(status.provider, "azure-foundry")
-            with patch("agents_status.core.sys.platform", "win32"):
+            with patch("agentup.core.sys.platform", "win32"):
                 env = {"HOME": directory, "PATH": "", "LOCALAPPDATA": str(home / "AppData/Local")}
                 status = scan_agent(SPECS["hermes"], home=home, env=env, path="")
             self.assertEqual(status.provider, "azure-foundry")
-            with patch("agents_status.core.sys.platform", "linux"):
+            with patch("agentup.core.sys.platform", "linux"):
                 status = scan_agent(SPECS["hermes"], home=home, env={"HOME": directory, "PATH": ""}, path="")
             self.assertEqual(status.status, StatusKind.MISSING)
 
@@ -165,7 +165,7 @@ class DetectionTests(unittest.TestCase):
             settings.parent.mkdir(parents=True)
             settings.write_text('{"defaultProvider": "openrouter"}', encoding="utf-8")
             env = {"PATH": "", "PIBOLT_VARIANT": "x64-jit"}
-            with patch("agents_status.core.sys.platform", "win32"), patch.dict(os.environ, env, clear=True), patch("agents_status.core._version", return_value="0.8.5"):
+            with patch("agentup.core.sys.platform", "win32"), patch.dict(os.environ, env, clear=True), patch("agentup.core._version", return_value="0.8.5"):
                 status = scan_agent(SPECS["pi-bolt"], home=home, env=env)
                 self.assertEqual(status.executable, executable)
                 self.assertEqual(status.provider, "openrouter")
@@ -186,11 +186,11 @@ class DetectionTests(unittest.TestCase):
             link.parent.mkdir(parents=True)
             symlink_or_skip(link, binary)
             status = AgentStatus(SPECS["pi-bolt"], StatusKind.INSTALLED, link, "0.8.5", "unknown")
-            with patch.dict(os.environ, {}, clear=True), patch("agents_status.core._which", return_value=None):
+            with patch.dict(os.environ, {}, clear=True), patch("agentup.core._which", return_value=None):
                 plan, reason = uninstall_plan(status, home=home)
             self.assertEqual(reason, "")
             self.assertEqual(plan.paths, (link, binary.parent))
-            with patch("agents_status.core._which", return_value="npm"):
+            with patch("agentup.core._which", return_value="npm"):
                 command, reason = install_command(status)
             self.assertEqual(command.argv, ("npm", "install", "--global", "--allow-scripts=pi-bolt", "--ignore-scripts=false", "pi-bolt@latest"))
 
@@ -199,7 +199,7 @@ class DetectionTests(unittest.TestCase):
             with self.subTest(agent=spec.key), tempfile.TemporaryDirectory() as directory:
                 home = Path(directory).resolve()
                 env = {"PATH": "/mnt/c/nvm4w/nodejs:/mnt/d/tools"}
-                with patch("agents_status.core.sys.platform", "linux"), patch("agents_status.core.platform.release", return_value="6.6-microsoft-standard-WSL2"), patch("agents_status.core._version") as probe:
+                with patch("agentup.core.sys.platform", "linux"), patch("agentup.core.platform.release", return_value="6.6-microsoft-standard-WSL2"), patch("agentup.core._version") as probe:
                     status = scan_agent(spec, home=home, env=env)
                     self.assertEqual(status.status, StatusKind.MISSING)
                     self.assertIsNone(status.executable)
@@ -226,32 +226,32 @@ class DetectionTests(unittest.TestCase):
             executable.write_text("#!/bin/sh\nexit 0\n")
             executable.chmod(0o755)
             env = {"PATH": os.pathsep.join((str(windows), str(links), str(native)))}
-            with patch("agents_status.core.sys.platform", "linux"), patch("agents_status.core.platform.release", return_value="microsoft"), patch("agents_status.core._read", return_value=f"C: {windows} drvfs rw 0 0\n"), patch("agents_status.core._version", return_value="1"):
+            with patch("agentup.core.sys.platform", "linux"), patch("agentup.core.platform.release", return_value="microsoft"), patch("agentup.core._read", return_value=f"C: {windows} drvfs rw 0 0\n"), patch("agentup.core._version", return_value="1"):
                 status = scan_agent(SPECS["claude"], home=home, env=env)
             self.assertEqual(status.status, StatusKind.INSTALLED)
             self.assertEqual(status.executable, executable)
 
     def test_wsl_install_does_not_use_windows_npm(self):
         status = AgentStatus(SPECS["claude"], StatusKind.MISSING, None, "-", "-")
-        with patch("agents_status.core.sys.platform", "linux"), patch("agents_status.core.platform.release", return_value="microsoft"), patch.dict(os.environ, {"PATH": "/mnt/c/nvm4w/nodejs"}):
+        with patch("agentup.core.sys.platform", "linux"), patch("agentup.core.platform.release", return_value="microsoft"), patch.dict(os.environ, {"PATH": "/mnt/c/nvm4w/nodejs"}):
             command, reason = install_command(status)
         self.assertIsNone(command)
         self.assertIn("npm", reason)
 
     @unittest.skipIf(sys.platform == "win32", "WSL의 POSIX 경로 해석과 /proc/mounts 검증")
     def test_windows_drive_detection_supports_custom_mounts(self):
-        from agents_status.core import _windows_drive_path
+        from agentup.core import _windows_drive_path
         mounts = "C: /windows/drive\\040c 9p rw,aname=drvfs;path=C: 0 0\nD: /drives/d drvfs rw 0 0\n"
-        with patch("agents_status.core._read", return_value=mounts):
+        with patch("agentup.core._read", return_value=mounts):
             self.assertTrue(_windows_drive_path(Path("/windows/drive c/tools/claude")))
             self.assertTrue(_windows_drive_path(Path("/drives/d/tools/claude")))
             self.assertFalse(_windows_drive_path(Path("/drives/data/claude")))
             self.assertFalse(_windows_drive_path(Path("/usr/bin/claude")))
 
     def test_non_wsl_keeps_normal_command_search(self):
-        from agents_status.core import _which
+        from agentup.core import _which
         for system, release in (("win32", "microsoft"), ("linux", "6.6-generic"), ("darwin", "24")):
-            with self.subTest(system=system), patch("agents_status.core.sys.platform", system), patch("agents_status.core.platform.release", return_value=release), patch("shutil.which", return_value="/mnt/c/tools/claude") as which:
+            with self.subTest(system=system), patch("agentup.core.sys.platform", system), patch("agentup.core.platform.release", return_value=release), patch("shutil.which", return_value="/mnt/c/tools/claude") as which:
                 self.assertEqual(_which("claude", path="/mnt/c/tools"), "/mnt/c/tools/claude")
                 which.assert_called_once_with("claude", path="/mnt/c/tools")
 
@@ -268,7 +268,7 @@ class DetectionTests(unittest.TestCase):
                     env = {"PATH": "", "LOCALAPPDATA": str(home / "AppData/Local")}
                     if custom_home:
                         env["HERMES_HOME"] = str(data)
-                    with patch("agents_status.core.sys.platform", "win32"), patch("agents_status.core._version", return_value="Hermes Agent v1.0") as probe:
+                    with patch("agentup.core.sys.platform", "win32"), patch("agentup.core._version", return_value="Hermes Agent v1.0") as probe:
                         status = scan_agent(SPECS["hermes"], home=home, env=env, path="")
                     self.assertEqual(status.status, StatusKind.INSTALLED)
                     self.assertEqual(status.executable, executable)
@@ -292,14 +292,14 @@ class DetectionTests(unittest.TestCase):
                 env = {"PATH": "", "LOCALAPPDATA": str(home / "AppData/Local")}
                 if custom_dir:
                     env["PI_INSTALL_DIR"] = str(install_dir)
-                with patch("agents_status.core.sys.platform", "win32"), patch("agents_status.core._version", return_value="18.8.6") as probe:
+                with patch("agentup.core.sys.platform", "win32"), patch("agentup.core._version", return_value="18.8.6") as probe:
                     status = scan_agent(SPECS["omp"], home=home, env=env, path="")
                 self.assertEqual(status.status, StatusKind.INSTALLED)
                 self.assertEqual(status.executable, executable)
                 self.assertEqual(status.version, "18.8.6")
                 self.assertEqual(status.provider, "openai")
                 probe.assert_called_once_with(executable, ("--version",), home)
-                with patch("agents_status.core.sys.platform", "linux"):
+                with patch("agentup.core.sys.platform", "linux"):
                     status = scan_agent(SPECS["omp"], home=home, env=env, path="")
                 self.assertEqual(status.status, StatusKind.CONFIG_ONLY)
 
@@ -310,7 +310,7 @@ class DetectionTests(unittest.TestCase):
             fallback.parent.mkdir(parents=True)
             fallback.touch()
             selected = home / "other/hermes.exe"
-            with patch("agents_status.core.sys.platform", "win32"), patch("shutil.which", return_value=str(selected)), patch("agents_status.core._version", return_value="1"):
+            with patch("agentup.core.sys.platform", "win32"), patch("shutil.which", return_value=str(selected)), patch("agentup.core._version", return_value="1"):
                 status = scan_agent(SPECS["hermes"], home=home, env={})
             self.assertEqual(status.executable, selected)
 
@@ -319,7 +319,7 @@ class DetectionTests(unittest.TestCase):
             home = Path(directory).resolve()
             data = home / "AppData/Local/hermes"
             env = {"LOCALAPPDATA": str(home / "AppData/Local"), "PATH": ""}
-            with patch("agents_status.core.sys.platform", "win32"), patch("agents_status.core._version") as probe:
+            with patch("agentup.core.sys.platform", "win32"), patch("agentup.core._version") as probe:
                 status = scan_agent(SPECS["hermes"], home=home, env=env, path="")
                 self.assertEqual(status.status, StatusKind.MISSING)
                 # 설치 소스나 이름이 같은 디렉터리만 남아 있어도 실행 파일로 보지 않음.
@@ -336,7 +336,7 @@ class DetectionTests(unittest.TestCase):
             executable = home / ".hermes/bin/hermes.exe"
             executable.parent.mkdir(parents=True)
             executable.touch()
-            with patch("agents_status.core.sys.platform", "linux"):
+            with patch("agentup.core.sys.platform", "linux"):
                 status = scan_agent(SPECS["hermes"], home=home, env={}, path="")
             self.assertEqual(status.status, StatusKind.CONFIG_ONLY)
 
@@ -360,12 +360,12 @@ class VersionTests(unittest.TestCase):
                         "stdout": output if stream == "stdout" else "",
                         "stderr": output if stream == "stderr" else "",
                     })
-                    with patch("agents_status.core.subprocess.run", return_value=result):
+                    with patch("agentup.core.subprocess.run", return_value=result):
                         self.assertEqual(_version(Path("omp.cmd"), ("--version",)), expected)
 
     def test_failed_version_does_not_display_error_as_version(self):
         result = subprocess.CompletedProcess([], 1, "12.3.4\n", "'bun' is not recognized\ufffd\n")
-        with patch("agents_status.core.subprocess.run", return_value=result):
+        with patch("agentup.core.subprocess.run", return_value=result):
             self.assertEqual(_version(Path("omp.cmd"), ("--version",)), "조회 실패")
 
     def test_version_cleans_real_subprocess_output(self):
@@ -409,7 +409,7 @@ class UpdateTests(unittest.TestCase):
                 status = scan_agent(SPECS[key], home=prefix, env={}, path=str(executable.parent))
                 self.assertEqual(status.status, StatusKind.INSTALLED)
                 self.assertEqual(status.version, "조회 실패")
-                with patch("agents_status.core._which", return_value="/different/bin/npm"):
+                with patch("agentup.core._which", return_value="/different/bin/npm"):
                     command, reason = update_command(status)
                 self.assertEqual(reason, "")
                 optional = ("--include=optional",) if key == "claude" else ()
@@ -419,11 +419,11 @@ class UpdateTests(unittest.TestCase):
                 ))
                 self.assertEqual(command.display, " ".join(command.argv))
                 if package != "opencode-ai":
-                    with patch("agents_status.core._which", return_value=str(npm)):
+                    with patch("agentup.core._which", return_value=str(npm)):
                         install, _ = install_command(status)
                     self.assertEqual(command.argv[5:], install.argv[3:])
                 npm.unlink()
-                with patch("agents_status.core._which", return_value="/different/bin/npm"):
+                with patch("agentup.core._which", return_value="/different/bin/npm"):
                     command, reason = update_command(status)
                 self.assertIsNone(command)
                 self.assertIn("npm/Bun", reason)
@@ -444,7 +444,7 @@ class UpdateTests(unittest.TestCase):
                 npm = prefix / "npm.cmd"
                 npm.touch()
                 status = AgentStatus(SPECS[key], StatusKind.INSTALLED, executable, "조회 실패", "unknown")
-                with patch("agents_status.core._which", return_value="different-npm.cmd"):
+                with patch("agentup.core._which", return_value="different-npm.cmd"):
                     command, reason = update_command(status)
                 self.assertEqual(reason, "")
                 options = (f"--allow-scripts={package}", "--ignore-scripts=false") if key not in ("codex", "commandcode") else ()
@@ -454,7 +454,7 @@ class UpdateTests(unittest.TestCase):
                     *options, *optional, f"{package}@latest",
                 ))
                 npm.unlink()
-                with patch("agents_status.core._which", return_value=None):
+                with patch("agentup.core._which", return_value=None):
                     command, reason = update_command(status)
                 self.assertIsNone(command)
                 self.assertIn("npm/Bun", reason)
@@ -475,7 +475,7 @@ class UpdateTests(unittest.TestCase):
             executable = prefix / "bin/openclaw"
             symlink_or_skip(executable, target)
             status = AgentStatus(SPECS["openclaw"], StatusKind.INSTALLED, executable, "2026.12.1", "unknown")
-            with patch("agents_status.core._which", return_value="/different/bin/npm"):
+            with patch("agentup.core._which", return_value="/different/bin/npm"):
                 command, reason = update_command(status, home=home)
             self.assertEqual(reason, "")
             self.assertEqual(command.argv, (
@@ -529,7 +529,7 @@ class UpdateTests(unittest.TestCase):
             (root / "bin").mkdir(parents=True)
             (root / "package.json").write_text('{"name":"@openai/codex"}')
             status = AgentStatus(SPECS["codex"], StatusKind.INSTALLED, root / "bin/codex.js", "1.0", "openai")
-            with patch("agents_status.core._which", return_value="/different/bin/npm"):
+            with patch("agentup.core._which", return_value="/different/bin/npm"):
                 command, reason = update_command(status)
             self.assertIsNone(command)
             self.assertIn("판별하지 못했습니다", reason)
@@ -635,12 +635,12 @@ class UpdateTests(unittest.TestCase):
             executable = prefix / "pi-bolt.cmd"
             executable.touch()
             status = AgentStatus(SPECS["pi-bolt"], StatusKind.INSTALLED, executable, "1.0", "unknown")
-            with patch("agents_status.core._which", return_value="npm.cmd"):
+            with patch("agentup.core._which", return_value="npm.cmd"):
                 command, reason = update_command(status)
             self.assertEqual(command.argv, ("npm.cmd", "install", "--global", "--prefix", str(prefix),
                                             "--allow-scripts=pi-bolt", "--ignore-scripts=false", "pi-bolt@latest"))
             self.assertEqual(reason, "")
-            with patch("agents_status.core._which", return_value=None):
+            with patch("agentup.core._which", return_value=None):
                 command, reason = update_command(status)
             self.assertIsNone(command)
             self.assertIn("npm/Bun", reason)
@@ -669,15 +669,15 @@ class UpdateTests(unittest.TestCase):
 
 class AppTests(unittest.IsolatedAsyncioTestCase):
     async def test_header_shows_title_and_platform(self):
-        self.assertEqual(AgentsStatusApp.TITLE, "AI 코딩 에이전트 상태 조회 및 설치 관리")
-        self.assertEqual(AgentsStatusApp.SUB_TITLE, platform_name())
+        self.assertEqual(AgentUpApp.TITLE, "AI 코딩 에이전트 상태 조회 및 설치 관리")
+        self.assertEqual(AgentUpApp.SUB_TITLE, platform_name())
         for system, version, expected in (("Windows", "", "Windows"), ("Darwin", "", "macOS"), ("Linux", "Linux version 6.6", "Linux"), ("Linux", "5.15.0-microsoft-standard-WSL2", "Linux (WSL)")):
-            with self.subTest(system=system), patch("platform.system", return_value=system), patch("agents_status.app.Path.read_text", return_value=version):
+            with self.subTest(system=system), patch("platform.system", return_value=system), patch("agentup.app.Path.read_text", return_value=version):
                 self.assertEqual(platform_name(), expected)
-        app = AgentsStatusApp()
+        app = AgentUpApp()
         async with app.run_test(size=(100, 30)) as pilot:
             await pilot.pause()
-            self.assertEqual((app.title, app.sub_title), (AgentsStatusApp.TITLE, platform_name()))
+            self.assertEqual((app.title, app.sub_title), (AgentUpApp.TITLE, platform_name()))
             header = app.query_one("Header")
             summary_y = app.query_one("#summary").region.y
             for target in ("HeaderTitle", "#app-version", "HeaderTitle"):
@@ -697,14 +697,14 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
             asyncio.run_coroutine_threadsafe(release.wait(), loop).result(timeout=10)
             return {}, []
 
-        class ClosingApp(AgentsStatusApp):
+        class ClosingApp(AgentUpApp):
             async def _close_all(self):
                 await super()._close_all()
                 release.set()
                 await asyncio.sleep(0.05)
 
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[status])), \
-                patch("agents_status.app.latest_versions", lookup):
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[status])), \
+                patch("agentup.app.latest_versions", lookup):
             app = ClosingApp()
             # run_test 종료는 worker를 취소하지 않고 위젯부터 제거하므로 조회 worker가 종료 중에 재개됨.
             async with app.run_test() as pilot:
@@ -717,8 +717,8 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
             ("codex", StatusKind.CONFIG_ONLY, None),
             ("claude", StatusKind.MISSING, None),
         )]
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=statuses)), patch("shutil.which", return_value="/bin/npm"), patch("agents_status.app.run_update", AsyncMock(return_value=CommandResult(0, "완료"))) as run:
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=statuses)), patch("shutil.which", return_value="/bin/npm"), patch("agentup.app.run_update", AsyncMock(return_value=CommandResult(0, "완료"))) as run:
+            app = AgentUpApp()
             async with app.run_test() as pilot:
                 await pilot.pause()
                 table = app.query_one(DataTable)
@@ -741,8 +741,8 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
     async def test_delete_answers_keep_remove_or_cancel(self):
         status = AgentStatus(SPECS["codex"], StatusKind.CONFIG_ONLY, None, "-", "-")
         for key, expected in (("y", True), ("n", False), ("escape", None), ("#delete-config", True), ("#keep-config", False), ("#cancel-delete", None)):
-            with self.subTest(key=key), patch("agents_status.app.scan_agents", AsyncMock(return_value=[status])), patch("agents_status.app.run_uninstall", AsyncMock(return_value=CommandResult(0, "완료"))) as run:
-                app = AgentsStatusApp()
+            with self.subTest(key=key), patch("agentup.app.scan_agents", AsyncMock(return_value=[status])), patch("agentup.app.run_uninstall", AsyncMock(return_value=CommandResult(0, "완료"))) as run:
+                app = AgentUpApp()
                 async with app.run_test(size=(100, 40)) as pilot:
                     await pilot.pause()
                     await pilot.click("#delete")
@@ -764,8 +764,8 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
             SPECS["pi"], StatusKind.INSTALLED,
             Path("/home/user/.local/bin/pi"), "1.0.0", "openai-codex",
         )
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[status])):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[status])):
+            app = AgentUpApp()
             async with app.run_test() as pilot:
                 await pilot.pause()
                 await pilot.click("#update")
@@ -775,8 +775,8 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_log_drag_selection_copies_text_and_click_clears(self):
         status = AgentStatus(SPECS["pi"], StatusKind.INSTALLED, Path("/bin/pi"), "1.0.0", "openai")
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[status])), patch("agents_status.app.sys.platform", "linux"):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[status])), patch("agentup.app.sys.platform", "linux"):
+            app = AgentUpApp()
             async with app.run_test(size=(40, 30)) as pilot:
                 await pilot.pause()
                 log = app.query_one("#log", RichLog)
@@ -849,7 +849,7 @@ class UpdateInterruptionTests(unittest.IsolatedAsyncioTestCase):
     async def test_queued_selection_during_shutdown_preserves_exit_result(self):
         delivered = []
 
-        class ClosingApp(AgentsStatusApp):
+        class ClosingApp(AgentUpApp):
             async def _close_all(self):
                 table = self.query_one(DataTable)
                 message = DataTable.RowHighlighted(table, 0, next(iter(table.rows)))
@@ -859,7 +859,7 @@ class UpdateInterruptionTests(unittest.IsolatedAsyncioTestCase):
                 await super()._close_all()
 
         status = AgentStatus(SPECS["pi"], StatusKind.INSTALLED, Path("/bin/pi"), "1", "-")
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[status])):
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[status])):
             app = ClosingApp()
             async with app.run_test() as pilot:
                 await pilot.pause()
@@ -869,8 +869,8 @@ class UpdateInterruptionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(app.return_value, 23)
 
     async def test_busy_quit_requires_confirmation(self):
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[])):
+            app = AgentUpApp()
             async with app.run_test() as pilot:
                 await pilot.pause()
                 app.busy = True
@@ -898,8 +898,8 @@ class UpdateInterruptionTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.sleep(0.05)
                 cleaned.set()
 
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[status])) as scan, patch("agents_status.app.run_update", update):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[status])) as scan, patch("agentup.app.run_update", update):
+            app = AgentUpApp()
             async with app.run_test() as pilot:
                 await pilot.pause()
                 app.update_agent(status, UpdateCommand(("openclaw", "update"), "openclaw update"))
@@ -919,8 +919,8 @@ class UpdateInterruptionTests(unittest.IsolatedAsyncioTestCase):
                 on_output("Could not inspect OpenClaw processes: could not resolve script /usr/local/bin/n8n")
             return CommandResult(1, "")
 
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[status])), patch("agents_status.app.run_update", update):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[status])), patch("agentup.app.run_update", update):
+            app = AgentUpApp()
             async with app.run_test() as pilot:
                 await pilot.pause()
                 worker = app.update_agent(status, UpdateCommand(("openclaw", "update"), "openclaw update"))
@@ -981,7 +981,7 @@ class WorkingDirectoryTests(unittest.IsolatedAsyncioTestCase):
         result = await run_update(command)
         self.assertEqual(result.returncode, 0)
         workdir = Path(result.output.strip())
-        self.assertTrue(workdir.name.startswith("agents-status-"), workdir)
+        self.assertTrue(workdir.name.startswith("agentup-"), workdir)
         self.assertNotEqual(workdir, Path.cwd())
         self.assertFalse(workdir.exists())
 
@@ -1019,7 +1019,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
                 config.mkdir()
                 (config / "auth.json").write_text("credentials")
                 plan = UninstallPlan(UpdateCommand(("npm", "uninstall"), "uninstall"))
-                with patch("agents_status.core.run_update", AsyncMock(return_value=CommandResult(returncode, "result"))):
+                with patch("agentup.core.run_update", AsyncMock(return_value=CommandResult(returncode, "result"))):
                     result = await run_uninstall(plan, (config,) if remove else ())
                 self.assertEqual(result.returncode, returncode)
                 self.assertEqual(config.exists(), not (remove and returncode == 0))
@@ -1108,7 +1108,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(reason, "")
                 self.assertIsNone(plan.command)
                 self.assertEqual(plan.paths, (executable, root))
-                with patch("agents_status.core._clean_user_environment", return_value=[]):
+                with patch("agentup.core._clean_user_environment", return_value=[]):
                     result = await run_uninstall(plan)
                 self.assertEqual(result.returncode, 0, result.output)
                 self.assertFalse(executable.exists())
@@ -1217,7 +1217,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(reason, "")
             self.assertIsNone(plan.command)
             self.assertEqual(plan.paths, (extra, executable, launcher, install))
-            with patch("agents_status.core._clean_user_environment", return_value=[]):
+            with patch("agentup.core._clean_user_environment", return_value=[]):
                 result = await run_uninstall(plan)
             self.assertEqual(result.returncode, 0)
             self.assertFalse(install.exists())
@@ -1327,7 +1327,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(plan.paths, (root,))
                 self.assertEqual(plan.variables, ("HERMES_HOME",) if sys.platform == "win32" else ())
                 self.assertEqual(config_paths(SPECS["hermes"], home=home), (data,))
-            with patch("agents_status.core._clean_user_environment", return_value=[]) as cleanup:
+            with patch("agentup.core._clean_user_environment", return_value=[]) as cleanup:
                 result = await run_uninstall(plan)
             self.assertEqual(cleanup.call_args.args, ((root,), plan.variables))
             self.assertEqual(result.returncode, 0)
@@ -1368,13 +1368,13 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
                     config.write_text("model:\n  provider: openai\n", encoding="utf-8")
                     executable = bin_dir / launcher
                     status = AgentStatus(SPECS["hermes"], StatusKind.INSTALLED, executable, "1", "openai")
-                    with patch("agents_status.core.sys.platform", "win32"):
+                    with patch("agentup.core.sys.platform", "win32"):
                         plan, reason = uninstall_plan(status, home=home)
                     self.assertEqual(reason, "")
                     self.assertIsNone(plan.command)
                     self.assertEqual(set(plan.paths), {*launchers, root})
                     self.assertEqual(plan.variables, ("HERMES_HOME",))
-                    with patch("agents_status.core._clean_user_environment", return_value=[]) as cleanup:
+                    with patch("agentup.core._clean_user_environment", return_value=[]) as cleanup:
                         result = await run_uninstall(plan)
                     self.assertEqual(result.returncode, 0, result.output)
                     self.assertFalse(root.exists())
@@ -1399,7 +1399,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
                 executable.parent.mkdir(parents=True)
                 executable.write_bytes(b"@echo off" if missing == "native_binary" else b"MZ")
                 status = AgentStatus(SPECS["hermes"], StatusKind.INSTALLED, executable, "1", "-")
-                with patch("agents_status.core.sys.platform", "win32"):
+                with patch("agentup.core.sys.platform", "win32"):
                     plan, reason = uninstall_plan(status, home=home)
                 self.assertIsNone(plan)
                 self.assertIn("판별하지 못했습니다", reason)
@@ -1417,7 +1417,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
             wrapper.parent.mkdir(parents=True)
             symlink_or_skip(wrapper, target)
             status = AgentStatus(SPECS["hermes"], StatusKind.INSTALLED, wrapper, "Hermes Agent v0.18.2", "openai")
-            with patch.dict(os.environ, {"HERMES_HOME": ""}), patch("agents_status.core.sys.platform", "linux"):
+            with patch.dict(os.environ, {"HERMES_HOME": ""}), patch("agentup.core.sys.platform", "linux"):
                 plan, reason = uninstall_plan(status, home=home)
             self.assertEqual(reason, "")
             self.assertEqual(plan.paths, (wrapper, unix_root))
@@ -1437,7 +1437,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
                     plan, reason = uninstall_plan(status, home=home)
                     self.assertEqual(reason, "")
                     self.assertEqual(plan.paths, (shim, root))
-                    with patch("agents_status.core._clean_user_environment", return_value=[]):
+                    with patch("agentup.core._clean_user_environment", return_value=[]):
                         result = await run_uninstall(plan)
                     self.assertEqual(result.returncode, 0)
                     self.assertFalse(root.exists())
@@ -1470,12 +1470,12 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
             shared = local_bin / "uv"
             shared.write_bytes(b"\x7fELF\x02")
             status = AgentStatus(SPECS["hermes"], StatusKind.INSTALLED, shim, "Hermes Agent v0.21.6", "openai")
-            with patch("agents_status.core.sys.platform", "linux"):
+            with patch("agentup.core.sys.platform", "linux"):
                 plan, reason = uninstall_plan(status, home=home)
             self.assertEqual(reason, "")
             self.assertEqual(plan.paths, (shim, agent, acp, root))
             self.assertEqual(plan.variables, ())
-            with patch("agents_status.core._clean_user_environment", return_value=[]):
+            with patch("agentup.core._clean_user_environment", return_value=[]):
                 result = await run_uninstall(plan)
             self.assertEqual(result.returncode, 0)
             for path in (shim, agent, acp, root):
@@ -1493,7 +1493,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
             (other / ".hermes/bin").mkdir(parents=True)
             (other / ".hermes/bin/hermes-acp").write_text("#!/bin/sh\n")
             acp.write_text(f'#!/bin/sh\nexec {(other / ".hermes/bin/hermes-acp").as_posix()} "$@"\n')
-            with patch("agents_status.core.sys.platform", "linux"):
+            with patch("agentup.core.sys.platform", "linux"):
                 plan, reason = uninstall_plan(status, home=home)
             self.assertEqual(reason, "")
             self.assertEqual(plan.paths, (shim, root))
@@ -1514,7 +1514,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(reason, "")
             self.assertEqual(plan.paths, (bin_dir,))
             self.assertIn(str(bin_dir), plan.display)
-            with patch("agents_status.core._clean_user_environment", return_value=[]):
+            with patch("agentup.core._clean_user_environment", return_value=[]):
                 result = await run_uninstall(plan)
             self.assertEqual(result.returncode, 0)
             self.assertFalse(bin_dir.exists())
@@ -1555,11 +1555,11 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
             config = home / ".omp/agent"
             config.mkdir(parents=True)
             status = AgentStatus(SPECS["omp"], StatusKind.INSTALLED, executable, "18.8.6", "openai")
-            with patch("agents_status.core.sys.platform", "win32"), patch.dict(os.environ, {"LOCALAPPDATA": str(home / "AppData/Local")}):
+            with patch("agentup.core.sys.platform", "win32"), patch.dict(os.environ, {"LOCALAPPDATA": str(home / "AppData/Local")}):
                 plan, reason = uninstall_plan(status, home=home)
             self.assertEqual(reason, "")
             self.assertEqual(plan.paths, (install_root,))
-            with patch("agents_status.core._clean_user_environment", return_value=[]):
+            with patch("agentup.core._clean_user_environment", return_value=[]):
                 result = await run_uninstall(plan)
             self.assertEqual(result.returncode, 0)
             self.assertFalse(install_root.exists())
@@ -1570,7 +1570,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
                 location.parent.mkdir(parents=True)
                 location.write_bytes(b"\x7fELF\x02")
                 status = AgentStatus(SPECS["omp"], StatusKind.INSTALLED, location, "18.8.6", "openai")
-                with patch("agents_status.core.sys.platform", "linux"):
+                with patch("agentup.core.sys.platform", "linux"):
                     plan, reason = uninstall_plan(status, home=home)
                 self.assertEqual(reason, "")
                 self.assertEqual(plan.paths, (location,))
@@ -1648,7 +1648,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(reason, "")
             self.assertIsNone(plan.command)
             self.assertEqual(plan.paths, shims)
-            with patch("agents_status.core._clean_user_environment", return_value=[]):
+            with patch("agentup.core._clean_user_environment", return_value=[]):
                 result = await run_uninstall(plan)
             self.assertEqual(result.returncode, 0)
             self.assertFalse(any(shim.exists() for shim in shims))
@@ -1718,7 +1718,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
             status = AgentStatus(SPECS["copilot"], StatusKind.INSTALLED, executable, "1.0.94", "github-copilot")
             winget = str(home / "winget.exe")
             with patch.dict(os.environ, {"LOCALAPPDATA": str(home / "AppData/Local")}):
-                with patch("agents_status.core._which", side_effect=lambda name: winget if name == "winget" else None):
+                with patch("agentup.core._which", side_effect=lambda name: winget if name == "winget" else None):
                     plan, reason = uninstall_plan(status, home=home)
                 self.assertEqual(reason, "")
                 self.assertEqual(plan.command.argv[:5], (winget, "uninstall", "--id", "GitHub.Copilot", "--exact"))
@@ -1757,7 +1757,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
             status = AgentStatus(SPECS["copilot"], StatusKind.INSTALLED, executable, "1.0.95", "github-copilot")
             winget = str(home / "winget.exe")
             with patch.dict(os.environ, {"LOCALAPPDATA": str(home / "AppData/Local")}):
-                with patch("agents_status.core._which", side_effect=lambda name: winget if name == "winget" else None):
+                with patch("agentup.core._which", side_effect=lambda name: winget if name == "winget" else None):
                     plan, reason = uninstall_plan(status, home=home)
                 self.assertEqual(reason, "")
                 self.assertEqual(plan.command.argv[:5], (winget, "uninstall", "--id", "GitHub.Copilot", "--exact"))
@@ -1775,7 +1775,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
     async def test_windows_user_environment_cleanup(self):
         import winreg
 
-        key_path = r"Software\agents-status-test\Environment"
+        key_path = r"Software\agentup-test\Environment"
         with tempfile.TemporaryDirectory() as directory:
             data = Path(directory).resolve() / "hermes"
             data.mkdir()
@@ -1784,7 +1784,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
                 winreg.SetValueEx(key, "HERMES_HOME", 0, winreg.REG_SZ, str(data))
                 winreg.SetValueEx(key, "OTHER", 0, winreg.REG_SZ, str(data))
             try:
-                with patch("agents_status.core._ENVIRONMENT_KEY", key_path), patch("agents_status.core._broadcast_environment_change") as broadcast:
+                with patch("agentup.core._ENVIRONMENT_KEY", key_path), patch("agentup.core._broadcast_environment_change") as broadcast:
                     notes = _clean_user_environment((data / "hermes-agent",), ("HERMES_HOME",))
                     self.assertEqual(len(notes), 1)
                     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
@@ -1800,7 +1800,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(_clean_user_environment((data,), ("HERMES_HOME",)), [])
             finally:
                 winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key_path)
-                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, r"Software\agents-status-test")
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, r"Software\agentup-test")
 
     async def test_install_allows_required_postinstall(self):
         for key, package in (
@@ -1808,7 +1808,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
             ("pi-bolt", "pi-bolt"), ("openclaw", "openclaw"),
         ):
             for system in ("linux", "win32", "darwin"):
-                with self.subTest(agent=key, system=system), patch("agents_status.core.sys.platform", system), patch("agents_status.core._which", return_value="/bin/npm"):
+                with self.subTest(agent=key, system=system), patch("agentup.core.sys.platform", system), patch("agentup.core._which", return_value="/bin/npm"):
                     status = AgentStatus(SPECS[key], StatusKind.MISSING, None, "-", "-")
                     command, reason = install_command(status)
                     self.assertEqual(reason, "")
@@ -1832,17 +1832,17 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_hermes_install_uses_platform_script(self):
         status = AgentStatus(SPECS["hermes"], StatusKind.MISSING, None, "-", "-")
-        with patch("agents_status.core.sys.platform", "win32"), patch("shutil.which", side_effect=lambda name: r"C:\pwsh.exe" if name == "pwsh" else None):
+        with patch("agentup.core.sys.platform", "win32"), patch("shutil.which", side_effect=lambda name: r"C:\pwsh.exe" if name == "pwsh" else None):
             command, reason = install_command(status)
         self.assertEqual(reason, "")
         self.assertEqual(command.argv[:5], (r"C:\pwsh.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"))
         self.assertIn("install.ps1", command.argv[5])
         self.assertIn("-NonInteractive", command.argv[5])
-        with patch("agents_status.core.sys.platform", "win32"), patch("shutil.which", return_value=None):
+        with patch("agentup.core.sys.platform", "win32"), patch("shutil.which", return_value=None):
             command, reason = install_command(status)
         self.assertIsNone(command)
         self.assertIn("PowerShell", reason)
-        with patch("agents_status.core.sys.platform", "linux"), patch("shutil.which", return_value="/bin/tool"):
+        with patch("agentup.core.sys.platform", "linux"), patch("shutil.which", return_value="/bin/tool"):
             command, reason = install_command(status)
         self.assertEqual(command.argv[:3], ("/bin/tool", "-o", "pipefail"))
         self.assertIn("install.sh", command.argv[4])
@@ -1855,7 +1855,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
         for shell in shells:
             for exitcode in (0, 17):
                 with self.subTest(shell=shell, exitcode=exitcode):
-                    with patch("agents_status.core.sys.platform", "win32"), patch("shutil.which", return_value=shell):
+                    with patch("agentup.core.sys.platform", "win32"), patch("shutil.which", return_value=shell):
                         command, _ = install_command(status)
                     # 실제 다운로드/설치 없이 공식 스크립트의 LASTEXITCODE 실패 보고를 재현함.
                     installer = f"param([switch]$NonInteractive); if (-not $NonInteractive) {{ throw 'interactive' }}; $global:LASTEXITCODE = {exitcode}"
@@ -1870,19 +1870,19 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
     async def test_agy_install_uses_official_platform_script(self):
         status = AgentStatus(SPECS["antigravity"], StatusKind.MISSING, None, "-", "-")
         for platform_name in ("linux", "darwin"):
-            with self.subTest(platform=platform_name), patch("sys.platform", platform_name), patch("agents_status.core._which", side_effect=lambda name: f"/bin/{name}"):
+            with self.subTest(platform=platform_name), patch("sys.platform", platform_name), patch("agentup.core._which", side_effect=lambda name: f"/bin/{name}"):
                 command, reason = install_command(status)
                 self.assertEqual(reason, "")
                 self.assertEqual(command.argv, ("/bin/bash", "-o", "pipefail", "-c", "curl -fsSL https://antigravity.google/cli/install.sh | bash"))
         for shell in ("pwsh", "powershell"):
-            with self.subTest(shell=shell), patch("sys.platform", "win32"), patch("agents_status.core._which", side_effect=lambda name: name if name == shell else None):
+            with self.subTest(shell=shell), patch("sys.platform", "win32"), patch("agentup.core._which", side_effect=lambda name: name if name == shell else None):
                 command, reason = install_command(status)
                 self.assertEqual(reason, "")
                 self.assertEqual(command.argv[:5], (shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"))
                 self.assertIn("https://antigravity.google/cli/install.ps1", command.argv[5])
                 self.assertIn("exit $LASTEXITCODE", command.argv[5])
         for platform_name, missing in (("linux", "curl"), ("linux", "bash"), ("win32", "powershell")):
-            with self.subTest(platform=platform_name, missing=missing), patch("sys.platform", platform_name), patch("agents_status.core._which", side_effect=lambda name: None if name in (missing, "pwsh") else name):
+            with self.subTest(platform=platform_name, missing=missing), patch("sys.platform", platform_name), patch("agentup.core._which", side_effect=lambda name: None if name in (missing, "pwsh") else name):
                 command, reason = install_command(status)
                 self.assertIsNone(command)
                 self.assertTrue(reason)
@@ -1892,7 +1892,7 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
             home = Path(directory).resolve()
             spec = SPECS["antigravity"]
             self.assertEqual(spec.binaries, ("agy",))
-            with patch("agents_status.core._which", side_effect=lambda name, **kwargs: "/bin/" + name if name in ("gemini", "antigravity") else None):
+            with patch("agentup.core._which", side_effect=lambda name, **kwargs: "/bin/" + name if name in ("gemini", "antigravity") else None):
                 status = scan_agent(spec, home=home, env={})
             self.assertEqual(status.status, StatusKind.MISSING)
             for platform_name, relative in (("linux", ".local/bin/agy"), ("darwin", ".local/bin/agy"), ("win32", "AppData/Local/agy/bin/agy.exe")):
@@ -1900,35 +1900,35 @@ class UninstallTests(unittest.IsolatedAsyncioTestCase):
                 executable.parent.mkdir(parents=True, exist_ok=True)
                 executable.touch()
                 executable.chmod(0o755)
-                with self.subTest(platform=platform_name), patch("sys.platform", platform_name), patch("agents_status.core._which", return_value=None), patch("agents_status.core._version", return_value="1.3.2"):
+                with self.subTest(platform=platform_name), patch("sys.platform", platform_name), patch("agentup.core._which", return_value=None), patch("agentup.core._version", return_value="1.3.2"):
                     status = scan_agent(spec, home=home, env={})
                     self.assertEqual(status.executable, executable)
                     self.assertEqual(status.status, StatusKind.INSTALLED)
-                with patch("sys.platform", platform_name), patch("agents_status.core._which", return_value="/custom/agy"), patch("agents_status.core._version", return_value="1.3.2"):
+                with patch("sys.platform", platform_name), patch("agentup.core._which", return_value="/custom/agy"), patch("agentup.core._version", return_value="1.3.2"):
                     self.assertEqual(scan_agent(spec, home=home, env={}).executable, Path("/custom/agy"))
 
     async def test_omp_install_uses_official_binary_installer(self):
         # npm 패키지는 실행에 Bun이 필요하므로 Bun 없이 동작하는 공식 설치 스크립트의 --binary 모드를 사용함.
         status = AgentStatus(SPECS["omp"], StatusKind.MISSING, None, "-", "-")
         tools = {"npm": "/bin/npm", "pwsh": r"C:\pwsh.exe", "curl": "/bin/curl", "bash": "/bin/bash"}
-        with patch("agents_status.core.sys.platform", "win32"), patch("agents_status.core._which", side_effect=tools.get):
+        with patch("agentup.core.sys.platform", "win32"), patch("agentup.core._which", side_effect=tools.get):
             command, reason = install_command(status)
         self.assertEqual(reason, "")
         self.assertEqual(command.argv[:5], (r"C:\pwsh.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"))
         self.assertIn("https://omp.sh/install.ps1", command.argv[5])
         self.assertIn("-Binary", command.argv[5])
         self.assertNotIn("bun", command.argv[5].lower())
-        with patch("agents_status.core.sys.platform", "win32"), patch("agents_status.core._which", side_effect={"npm": "/bin/npm"}.get):
+        with patch("agentup.core.sys.platform", "win32"), patch("agentup.core._which", side_effect={"npm": "/bin/npm"}.get):
             command, reason = install_command(status)
         self.assertIsNone(command)
         self.assertIn("PowerShell", reason)
-        with patch("agents_status.core.sys.platform", "linux"), patch("agents_status.core._which", side_effect=tools.get):
+        with patch("agentup.core.sys.platform", "linux"), patch("agentup.core._which", side_effect=tools.get):
             command, reason = install_command(status)
         self.assertEqual(reason, "")
         self.assertEqual(command.argv[:4], ("/bin/bash", "-o", "pipefail", "-c"))
         self.assertEqual(command.argv[4], "curl -fsSL https://omp.sh/install | sh -s -- --binary")
         self.assertEqual(command.display, command.argv[4])
-        with patch("agents_status.core.sys.platform", "linux"), patch("agents_status.core._which", side_effect={"npm": "/bin/npm", "bash": "/bin/bash"}.get):
+        with patch("agentup.core.sys.platform", "linux"), patch("agentup.core._which", side_effect={"npm": "/bin/npm", "bash": "/bin/bash"}.get):
             command, reason = install_command(status)
         self.assertIsNone(command)
         self.assertIn("curl", reason)

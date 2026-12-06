@@ -6,12 +6,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from agents_status.browser import RELEASE_PAGES
-from agents_status.core import (
+from agentup.browser import RELEASE_PAGES
+from agentup.core import (
     AGENTS, AgentStatus, StatusKind, config_paths, install_command, scan_agent, uninstall_plan, update_command,
 )
-from agents_status.instructions import sync_instructions
-from agents_status.latest import ReleaseSource, parse_version, release_source
+from agentup.instructions import sync_instructions
+from agentup.latest import ReleaseSource, parse_version, release_source
 
 
 SPECS = {spec.key: spec for spec in AGENTS}
@@ -31,7 +31,7 @@ class AntePrimeJcodeTests(unittest.TestCase):
         }, clear=True)
         environment.start()
         self.addCleanup(environment.stop)
-        platform = patch("agents_status.core.sys.platform", "linux")
+        platform = patch("agentup.core.sys.platform", "linux")
         platform.start()
         self.addCleanup(platform.stop)
 
@@ -78,11 +78,11 @@ class AntePrimeJcodeTests(unittest.TestCase):
             self.assertEqual(config_paths(SPECS["ante"], home=self.home), (
                 self.home / ".ante", self.home / "xdg-cache/ante",
             ))
-        with patch("agents_status.core.sys.platform", "darwin"):
+        with patch("agentup.core.sys.platform", "darwin"):
             self.assertEqual(config_paths(SPECS["ante"], home=self.home), (
                 self.home / ".ante", self.home / "Library/Caches/ante",
             ))
-        with patch("agents_status.core.sys.platform", "win32"):
+        with patch("agentup.core.sys.platform", "win32"):
             self.assertEqual(config_paths(SPECS["ante"], home=self.home), (
                 self.home / ".ante", self.home / "AppData/Local/ante",
             ))
@@ -137,13 +137,13 @@ class AntePrimeJcodeTests(unittest.TestCase):
         ))
         with patch.dict(os.environ, {"JCODE_HOME": str(self.home / "custom-jcode")}):
             self.assertEqual(config_paths(SPECS["jcode"], home=self.home), (self.home / "custom-jcode",))
-        with patch("agents_status.core.sys.platform", "darwin"):
+        with patch("agentup.core.sys.platform", "darwin"):
             self.assertEqual(config_paths(SPECS["jcode"], home=self.home), (
                 self.home / ".jcode",
                 self.home / "Library/Application Support/jcode",
                 self.home / "Library/Caches/jcode",
             ))
-        with patch("agents_status.core.sys.platform", "win32"):
+        with patch("agentup.core.sys.platform", "win32"):
             self.assertEqual(config_paths(SPECS["jcode"], home=self.home), (
                 self.home / ".jcode",
                 self.home / "AppData/Roaming/jcode",
@@ -177,8 +177,8 @@ class AntePrimeJcodeTests(unittest.TestCase):
                 self.assertEqual((result.outcome, result.destination), ("copy", root / filename))
 
     def test_install_commands(self):
-        with patch("agents_status.core._which", side_effect=lambda name, path=None: name):
-            with patch("agents_status.core.sys.platform", "linux"):
+        with patch("agentup.core._which", side_effect=lambda name, path=None: name):
+            with patch("agentup.core.sys.platform", "linux"):
                 command, reason = install_command(self.status("ante", None))
                 self.assertEqual(reason, "")
                 self.assertEqual(command.display, "curl -fsSL https://ante.run/install.sh | bash")
@@ -188,7 +188,7 @@ class AntePrimeJcodeTests(unittest.TestCase):
                 command, reason = install_command(self.status("jcode", None))
                 self.assertEqual(reason, "")
                 self.assertEqual(command.display, "curl -fsSL https://jcode.sh/install | bash")
-            with patch("agents_status.core.sys.platform", "win32"):
+            with patch("agentup.core.sys.platform", "win32"):
                 command, reason = install_command(self.status("ante", None))
                 self.assertIsNone(command)
                 self.assertIn("WSL", reason)
@@ -212,11 +212,11 @@ class AntePrimeJcodeTests(unittest.TestCase):
             ):
                 with self.subTest(key=key, relative=relative):
                     executable = self.file(relative)
-                    with patch("agents_status.core._version", return_value="1.0.0"):
+                    with patch("agentup.core._version", return_value="1.0.0"):
                         status = scan_agent(SPECS[key], home=self.home, env={**env, "PATH": ""})
                     self.assertEqual((status.status, status.executable), (StatusKind.INSTALLED, executable))
                     executable.unlink()
-        with patch("agents_status.core.sys.platform", "win32"), patch("agents_status.core._version", return_value="1.0.0"):
+        with patch("agentup.core.sys.platform", "win32"), patch("agentup.core._version", return_value="1.0.0"):
             pa_cmd = self.file(".local/bin/prime-agent.cmd", "@echo off\r\n")
             status = scan_agent(SPECS["prime-agent"], home=self.home, env={"PATH": ""})
             self.assertEqual((status.status, status.executable), (StatusKind.INSTALLED, pa_cmd))
@@ -285,8 +285,8 @@ class AntePrimeJcodeTests(unittest.TestCase):
         self.file("custom-pa/share/prime-agent/prime-agent.exe", PE)
         win_old = self.home / "custom-pa/share/prime-agent.old"
         win_old.mkdir(parents=True)
-        with patch("agents_status.core.sys.platform", "win32"), \
-                patch("agents_status.core._which", side_effect=lambda name, path=None: name):
+        with patch("agentup.core.sys.platform", "win32"), \
+                patch("agentup.core._which", side_effect=lambda name, path=None: name):
             command, reason = update_command(self.status("prime-agent", win_cmd), home=self.home)
             self.assertEqual(reason, "")
             self.assertIn(f"$env:PRIME_AGENT_RUST_PREFIX = '{prefix}'", command.display)
@@ -317,7 +317,7 @@ class AntePrimeJcodeTests(unittest.TestCase):
         self.assertEqual(plan.paths, (wrapper, self.home / ".jcode/builds"))
 
     def test_jcode_windows_uninstall_layouts(self):
-        with patch("agents_status.core.sys.platform", "win32"), patch("agents_status.core._which", return_value=None):
+        with patch("agentup.core.sys.platform", "win32"), patch("agentup.core._which", return_value=None):
             default_exe = self.file("AppData/Local/jcode/bin/jcode.exe", PE)
             builds = self.home / "AppData/Local/jcode/builds"
             builds.mkdir(parents=True)

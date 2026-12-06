@@ -2,7 +2,7 @@
 # Python/uv 없이 사용자 영역에 설치함. 기존 버전은 롤백용으로 보존.
 set -eu
 umask 077
-REPOSITORY=https://github.com/workingdad365/agents-status-releases
+REPOSITORY=https://github.com/workingdad365/agentup-releases
 version=
 migrate=0
 register_path=1
@@ -18,8 +18,8 @@ fail() { printf '%s\n' "$*" >&2; exit 1; }
 valid_version() { printf '%s\n' "$1" | LC_ALL=C grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; }
 [ -z "$version" ] || valid_version "$version" || fail '안정 버전 x.y.z만 허용됨'
 case $(uname -s) in
-    Linux) platform=linux; root=$HOME/.local/share/agents-status ;;
-    Darwin) platform=macos; root=$HOME/Library/Application\ Support/agents-status ;;
+    Linux) platform=linux; root=$HOME/.local/share/agentup; legacy_root=$HOME/.local/share/agents-status ;;
+    Darwin) platform=macos; root=$HOME/Library/Application\ Support/agentup; legacy_root=$HOME/Library/Application\ Support/agents-status ;;
     *) fail 'Linux/WSL/macOS만 지원함. Windows는 install.ps1 사용' ;;
 esac
 case $(uname -m) in
@@ -33,18 +33,19 @@ done
 if command -v sha256sum >/dev/null 2>&1; then hash_command=sha256sum
 elif command -v shasum >/dev/null 2>&1; then hash_command=shasum
 else fail 'sha256sum 또는 shasum 설치 필요'; fi
-launcher=$HOME/.local/bin/agents-status
-existing=$(command -v agents-status 2>/dev/null || true)
+launcher=$HOME/.local/bin/agentup
+legacy_launcher=$HOME/.local/bin/agents-status
+existing=$(command -v agentup 2>/dev/null || true)
 uv_tool=
 remove_uv=0
 if command -v uv >/dev/null 2>&1; then
     uv_tools=$(uv tool dir 2>/dev/null || true)
-    [ -z "$uv_tools" ] || uv_tool=$uv_tools/agents-status
+    [ -z "$uv_tools" ] || uv_tool=$uv_tools/agentup
 fi
 is_uv_launcher() {
     [ -n "$uv_tool" ] && [ ! -L "$uv_tool" ] &&
         [ -f "$uv_tool/uv-receipt.toml" ] &&
-        [ "$1" -ef "$uv_tool/bin/agents-status" ]
+        [ "$1" -ef "$uv_tool/bin/agentup" ]
 }
 check_existing() {
     if is_uv_launcher "$1"; then
@@ -57,7 +58,7 @@ if [ -n "$existing" ] && [ "$existing" != "$launcher" ]; then
     check_existing "$existing"
 fi
 if [ -e "$launcher" ] || [ -L "$launcher" ]; then
-    if ! grep -q '^# agents-status managed launcher$' "$launcher" 2>/dev/null; then
+    if ! grep -q '^# agentup managed launcher$' "$launcher" 2>/dev/null; then
         check_existing "$launcher"
     fi
 fi
@@ -103,7 +104,7 @@ if [ -z "$version" ]; then
     case "$resolved" in "$REPOSITORY/releases/tag/v"*) version=${resolved#"$REPOSITORY/releases/tag/v"} ;; *) fail '최신 안정 릴리스 주소 확인 실패' ;; esac
     valid_version "$version" || fail '최신 릴리스 버전 형식 오류'
 fi
-asset=agents-status-$version-$platform-$arch.zip
+asset=agentup-$version-$platform-$arch.zip
 base=$REPOSITORY/releases/download/v$version
 fetch "$base/SHA256SUMS" "$stage/SHA256SUMS"
 fetch "$base/$asset" "$stage/archive.zip"
@@ -117,9 +118,9 @@ zipinfo -1 "$stage/archive.zip" > "$stage/names"
 [ -s "$stage/names" ] || fail '빈 아카이브'
 # 빌드가 허용하는 경로 문자만 허용하며 링크/장치/중복 경로는 거부.
 LC_ALL=C awk '
-    $0 !~ /^agents-status\/[A-Za-z0-9_.\/+@-]+$/ {exit 1}
+    $0 !~ /^agentup\/[A-Za-z0-9_.\/+@-]+$/ {exit 1}
     /(^|\/)\.\.?($|\/)/ || /\/\// {exit 1}
-    $0 != "agents-status/agents-status" && $0 !~ /^agents-status\/_internal\// {exit 1}
+    $0 != "agentup/agentup" && $0 !~ /^agentup\/_internal\// {exit 1}
 ' "$stage/names" || fail '안전하지 않은 아카이브 경로'
 [ -z "$(LC_ALL=C sort "$stage/names" | uniq -d)" ] || fail '중복 아카이브 경로'
 zipinfo -l "$stage/archive.zip" > "$stage/details"
@@ -133,12 +134,12 @@ LC_ALL=C awk '/^[0-9]+ files?,/ {if ($3 > 2147483648) exit 1; found=1} END {if (
 unzip -t -P '' "$stage/archive.zip" >/dev/null || fail '손상되거나 암호화된 아카이브'
 mkdir "$stage/extracted"
 unzip -q -P '' "$stage/archive.zip" -d "$stage/extracted"
-payload=$stage/extracted/agents-status
-[ -f "$payload/agents-status" ] && [ -d "$payload/_internal" ] || fail '잘못된 onedir 구조'
-chmod 755 "$payload/agents-status"
-reported=$("$payload/agents-status" --version)
+payload=$stage/extracted/agentup
+[ -f "$payload/agentup" ] && [ -d "$payload/_internal" ] || fail '잘못된 onedir 구조'
+chmod 755 "$payload/agentup"
+reported=$("$payload/agentup" --version)
 [ "$(printf '%s\n' "$reported" | awk '{print $NF}')" = "$version" ] || fail '실행 파일 버전 불일치'
-"$payload/agents-status" --self-check
+"$payload/agentup" --self-check
 [ ! -e "$root/versions/$version" ] && [ ! -L "$root/versions/$version" ] || fail "이미 설치된 버전: $version (덮어쓰지 않음)"
 if [ -e "$root/current.json" ]; then cp "$root/current.json" "$stage/old-current.json"; had_current=1; fi
 if [ -e "$launcher" ] || [ -L "$launcher" ]; then cp -P "$launcher" "$stage/old-launcher"; had_launcher=1; fi
@@ -151,7 +152,7 @@ if [ "$remove_uv" -eq 1 ]; then
     fi
     restore_uv=1
     printf '기존 uv 설치 제거 후 릴리스 설치로 전환함.\n'
-    uv tool uninstall agents-status || fail '기존 uv 설치 제거 실패'
+    uv tool uninstall agentup || fail '기존 uv 설치 제거 실패'
     [ ! -f "$uv_tool/uv-receipt.toml" ] || fail 'uv 설치 등록이 남아 있어 전환 중단'
     if [ -n "$uv_external" ] && { [ -e "$uv_external" ] || [ -L "$uv_external" ]; }; then
         fail '기존 uv 실행기가 남아 있어 전환 중단'
@@ -161,18 +162,18 @@ mv "$payload" "$root/versions/$version"
 installed=1
 cat > "$stage/launcher" <<'LAUNCHER'
 #!/bin/sh
-# agents-status managed launcher
+# agentup managed launcher
 set -eu
 case $(uname -s) in
-    Darwin) root=$HOME/Library/Application\ Support/agents-status ;;
-    Linux) root=$HOME/.local/share/agents-status ;;
+    Darwin) root=$HOME/Library/Application\ Support/agentup ;;
+    Linux) root=$HOME/.local/share/agentup ;;
     *) echo '지원하지 않는 운영체제' >&2; exit 1 ;;
 esac
 # 선택자는 실행 문자열이 아니라 숫자 버전만 추출함.
 version=$(LC_ALL=C awk 'BEGIN {RS="\0"} /^[[:space:]]*\{[[:space:]]*"version"[[:space:]]*:[[:space:]]*"[0-9]+\.[0-9]+\.[0-9]+"[[:space:]]*\}[[:space:]]*$/ {gsub(/[^0-9.]/, ""); print}' "$root/current.json")
 [ -n "$version" ] || { echo 'current.json 오류: 재설치 필요' >&2; exit 1; }
-export AGENTS_STATUS_INSTALL_ROOT="$root"
-exec "$root/versions/$version/agents-status" "$@"
+export AGENTUP_INSTALL_ROOT="$root"
+exec "$root/versions/$version/agentup" "$@"
 LAUNCHER
 chmod 755 "$stage/launcher"
 printf '{"version":"%s"}\n' "$version" > "$stage/current.json"
@@ -188,21 +189,46 @@ if [ "$migrate" -eq 1 ] && [ "$had_launcher" -eq 1 ] && [ "$remove_uv" -eq 0 ]; 
     cp -P "$stage/old-launcher" "$backup"
     printf '기존 실행기 보존: %s (소스/uv 환경은 유지됨)\n' "$backup"
 fi
+# 이전 이름(agents-status)이 등록한 PATH 블록은 표지만 바꿔 재사용하여 중복 등록을 막음.
+for profile in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zprofile" "$HOME/.zshrc"; do
+    if [ -f "$profile" ] && grep -q '^# agents-status PATH$' "$profile" 2>/dev/null; then
+        LC_ALL=C awk '
+            $0 == "# agents-status PATH" {print "# agentup PATH"; next}
+            $0 == "# agents-status PATH end" {print "# agentup PATH end"; next}
+            {print}
+        ' "$profile" > "$stage/profile" && cat "$stage/profile" > "$profile" ||
+            printf '이전 PATH 블록 표지 변경 실패: %s\n' "$profile" >&2
+    fi
+done
 if [ "$register_path" -eq 1 ]; then
     for profile in "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zprofile" "$HOME/.zshrc"; do
-        if ! grep -q '^# agents-status PATH$' "$profile" 2>/dev/null; then
+        if ! grep -q '^# agentup PATH$' "$profile" 2>/dev/null; then
             cat >> "$profile" <<'PROFILE'
 
-# agents-status PATH
+# agentup PATH
 case "$PATH" in
     "$HOME/.local/bin"|"$HOME/.local/bin":*) ;;
     *) export PATH="$HOME/.local/bin:$PATH" ;;
 esac
-# agents-status PATH end
+# agentup PATH end
 PROFILE
         fi
     done
 fi
 success=1
-printf '설치 완료: %s\n실행: "%s"\n새 터미널에서 agents-status 사용. fish 등은 ~/.local/bin을 PATH에 추가.\n' "$version" "$launcher"
+# 새 설치가 성공한 뒤에만 이전 이름(agents-status)의 관리형 설치를 정리하며, 실패해도 새 설치는 유지함.
+if [ -f "$legacy_launcher" ] && [ ! -L "$legacy_launcher" ] && grep -q '^# agents-status managed launcher$' "$legacy_launcher" 2>/dev/null; then
+    if rm -f "$legacy_launcher"; then printf '이전 실행기 삭제: %s\n' "$legacy_launcher"
+    else printf '이전 실행기 삭제 실패: %s\n' "$legacy_launcher" >&2; fi
+fi
+if [ -d "$legacy_root" ] && [ ! -L "$legacy_root" ] && [ -f "$legacy_root/current.json" ] && [ -d "$legacy_root/versions" ]; then
+    if [ -e "$legacy_root/.update-lock" ]; then
+        printf '이전 설치가 작업 중이어서 보존함. agents-status 종료 후 직접 삭제: %s\n' "$legacy_root" >&2
+    elif rm -rf "$legacy_root"; then printf '이전 설치 삭제: %s\n' "$legacy_root"
+    else printf '이전 설치 삭제 실패: %s\n' "$legacy_root" >&2; fi
+fi
+if remaining=$(command -v agents-status 2>/dev/null) && [ -n "$remaining" ]; then
+    printf '이전 agents-status 명령이 남아 있음: %s. 필요 없으면 직접 삭제.\n' "$remaining" >&2
+fi
+printf '설치 완료: %s\n실행: "%s"\n새 터미널에서 agentup 사용. fish 등은 ~/.local/bin을 PATH에 추가.\n' "$version" "$launcher"
 if [ "$migrate" -eq 1 ] && [ "$remove_uv" -eq 0 ]; then printf '기존 uv 도구를 나중에 제거하면 새 실행기도 지워질 수 있음. 제거 후 설치 스크립트 재실행 대신 실행기를 먼저 보존/복원 필요.\n'; fi

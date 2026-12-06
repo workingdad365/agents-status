@@ -2,8 +2,8 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
-$SourceRepo = 'workingdad365/agents-status'
-$ReleaseRepo = 'workingdad365/agents-status-releases'
+$SourceRepo = 'workingdad365/agentup'
+$ReleaseRepo = 'workingdad365/agentup-releases'
 
 function Invoke-ReleaseCommand([string]$Command, [string[]]$Arguments) {
     & $Command @Arguments
@@ -43,7 +43,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw '원격 main 변경을 먼저 반영해야 함' }
 
     Invoke-ReleaseCommand uv @('sync', '--locked')
-    $VersionPath = Join-Path $PSScriptRoot 'agents_status/__init__.py'
+    $VersionPath = Join-Path $PSScriptRoot 'agentup/__init__.py'
     $LockPath = Join-Path $PSScriptRoot 'uv.lock'
     $Source = [IO.File]::ReadAllText($VersionPath, [Text.Encoding]::UTF8)
     $Pattern = [regex]'(?m)^__version__ = "([0-9]+)\.([0-9]+)\.([0-9]+)"(?=\r?$)'
@@ -59,7 +59,7 @@ try {
         throw "원격 태그 $Tag 이미 존재. 기존 태그는 덮어쓰지 않음"
     }
 
-    $TempDir = Join-Path ([IO.Path]::GetTempPath()) ('agents-status-release-' + [Guid]::NewGuid().ToString('N'))
+    $TempDir = Join-Path ([IO.Path]::GetTempPath()) ('agentup-release-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $TempDir | Out-Null
     Copy-Item -LiteralPath $VersionPath -Destination (Join-Path $TempDir 'version.py')
     Copy-Item -LiteralPath $LockPath -Destination (Join-Path $TempDir 'uv.lock')
@@ -72,13 +72,13 @@ try {
     Invoke-ReleaseCommand uv @('sync', '--locked')
     Invoke-ReleaseCommand uv @('run', '--no-sync', 'python', 'packaging/build_release.py', '--check-tag', $Tag)
     Invoke-ReleaseCommand uv @('run', '--no-sync', 'python', '-m', 'unittest', 'discover', '-v')
-    Invoke-ReleaseCommand uv @('run', '--no-sync', 'agents-status', '--version')
-    Invoke-ReleaseCommand uv @('run', '--no-sync', 'agents-status', '--self-check')
+    Invoke-ReleaseCommand uv @('run', '--no-sync', 'agentup', '--version')
+    Invoke-ReleaseCommand uv @('run', '--no-sync', 'agentup', '--self-check')
 
-    Invoke-ReleaseCommand git @('add', 'agents_status/__init__.py', 'uv.lock')
+    Invoke-ReleaseCommand git @('add', 'agentup/__init__.py', 'uv.lock')
     Invoke-ReleaseCommand git @('commit', '-m', "release: $Tag")
     $Committed = $true
-    Invoke-ReleaseCommand git @('tag', '-a', $Tag, '-m', "agents-status $Version")
+    Invoke-ReleaseCommand git @('tag', '-a', $Tag, '-m', "agentup $Version")
     $Commit = Invoke-ReleaseCommand git @('rev-parse', 'HEAD')
     Invoke-ReleaseCommand git @('push', '--atomic', 'origin', 'main', $Tag)
     $Pushed = $true
@@ -94,7 +94,7 @@ try {
     Invoke-ReleaseCommand gh @('run', 'watch', $RunId, '--repo', $SourceRepo, '--exit-status', '--interval', '30')
     $Release = (Invoke-ReleaseCommand gh @('release', 'view', $Tag, '--repo', $ReleaseRepo, '--json', 'tagName,isDraft,isPrerelease,assets,url')) -join "`n" | ConvertFrom-Json
     $Expected = @('linux-x86_64', 'linux-aarch64', 'macos-x86_64', 'macos-aarch64', 'windows-x86_64') |
-        ForEach-Object { "agents-status-$Version-$_.zip" }
+        ForEach-Object { "agentup-$Version-$_.zip" }
     $Expected += @('install.sh', 'install.ps1', 'SHA256SUMS')
     $Actual = @($Release.assets | ForEach-Object { $_.name })
     if ($Release.tagName -cne $Tag -or $Release.isDraft -or $Release.isPrerelease -or
@@ -113,7 +113,7 @@ try {
             if (-not $Committed -and $BackedUp) {
                 Copy-Item -LiteralPath (Join-Path $TempDir 'version.py') -Destination $VersionPath -Force
                 Copy-Item -LiteralPath (Join-Path $TempDir 'uv.lock') -Destination $LockPath -Force
-                Invoke-ReleaseCommand git @('restore', '--staged', '--', 'agents_status/__init__.py', 'uv.lock')
+                Invoke-ReleaseCommand git @('restore', '--staged', '--', 'agentup/__init__.py', 'uv.lock')
                 [Console]::Error.WriteLine('검증 실패: 버전 및 잠금 파일을 실행 전 상태로 복구함.')
             } elseif ($Committed) {
                 [Console]::Error.WriteLine('릴리스 커밋은 보존됨. 현재 배포를 확인하기 전 스크립트 재실행 금지.')

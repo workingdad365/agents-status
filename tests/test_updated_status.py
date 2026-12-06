@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock, patch
 
 from textual.widgets import DataTable
 
-from agents_status.app import AgentsStatusApp
-from agents_status.core import AGENTS, AgentStatus, CommandResult, StatusKind, UpdateCommand
+from agentup.app import AgentUpApp
+from agentup.core import AGENTS, AgentStatus, CommandResult, StatusKind, UpdateCommand
 
 
 class UpdatedStatusTests(unittest.IsolatedAsyncioTestCase):
@@ -14,8 +14,8 @@ class UpdatedStatusTests(unittest.IsolatedAsyncioTestCase):
         before = AgentStatus(AGENTS[0], StatusKind.INSTALLED, Path("claude"), "1.0", "-")
         after = replace(before, version="2.0")
         command = UpdateCommand(("test",), "test")
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[before])) as scan, patch("agents_status.app.run_update", AsyncMock(return_value=CommandResult(0, "ok"))):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[before])) as scan, patch("agentup.app.run_update", AsyncMock(return_value=CommandResult(0, "ok"))):
+            app = AgentUpApp()
             async with app.run_test() as pilot:
                 await pilot.pause()
                 table = app.query_one(DataTable)
@@ -32,7 +32,7 @@ class UpdatedStatusTests(unittest.IsolatedAsyncioTestCase):
                 await app.workers.wait_for_complete()
                 self.assertEqual(table.get_row("claude")[0], "[cyan]갱신됨[/cyan]")
                 self.assertEqual(app.statuses[0].status, StatusKind.INSTALLED)
-            restarted = AgentsStatusApp()
+            restarted = AgentUpApp()
             async with restarted.run_test() as pilot:
                 await pilot.pause()
                 self.assertEqual(restarted.query_one(DataTable).get_row("claude")[0], "[green]설치됨[/green]")
@@ -48,11 +48,11 @@ class UpdatedStatusTests(unittest.IsolatedAsyncioTestCase):
                 return None, "미지원"
             return UpdateCommand(("test",), "test"), ""
 
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=items)) as scan, \
-                patch("agents_status.app.latest_versions", return_value=({item.spec.key: "2.0.0" for item in items}, [])), \
-                patch("agents_status.app.update_command", side_effect=command), \
-                patch("agents_status.app.run_update", AsyncMock(side_effect=[CommandResult(0, "ok")] * 3 + [CommandResult(1, "failed")])):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=items)) as scan, \
+                patch("agentup.app.latest_versions", return_value=({item.spec.key: "2.0.0" for item in items}, [])), \
+                patch("agentup.app.update_command", side_effect=command), \
+                patch("agentup.app.run_update", AsyncMock(side_effect=[CommandResult(0, "ok")] * 3 + [CommandResult(1, "failed")])):
+            app = AgentUpApp()
             async with app.run_test(size=(120, 35)) as pilot:
                 await pilot.pause()
                 scan.return_value = after
@@ -71,8 +71,8 @@ class UpdatedStatusTests(unittest.IsolatedAsyncioTestCase):
     async def test_install_and_external_changes_are_not_updates(self):
         missing = AgentStatus(AGENTS[0], StatusKind.MISSING, None, "-", "-")
         installed = replace(missing, status=StatusKind.INSTALLED, executable=Path("claude"), version="1.0")
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[missing])) as scan, patch("agents_status.app.run_update", AsyncMock(return_value=CommandResult(0, "ok"))):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[missing])) as scan, patch("agentup.app.run_update", AsyncMock(return_value=CommandResult(0, "ok"))):
+            app = AgentUpApp()
             async with app.run_test() as pilot:
                 await pilot.pause()
                 scan.return_value = [installed]

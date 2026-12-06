@@ -5,11 +5,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from agents_status.core import (
+from agentup.core import (
     AGENTS, AgentStatus, StatusKind, config_paths, install_command, scan_agent, uninstall_plan, update_command,
 )
-from agents_status.instructions import sync_instructions
-from agents_status.latest import LatestError, ReleaseSource, fetch_latest, parse_version, release_source
+from agentup.instructions import sync_instructions
+from agentup.latest import LatestError, ReleaseSource, fetch_latest, parse_version, release_source
 
 
 SPEC = next(spec for spec in AGENTS if spec.key == "grok")
@@ -80,19 +80,19 @@ class GrokTests(unittest.TestCase):
                 executable.parent.mkdir(parents=True, exist_ok=True)
                 executable.write_text("#!/bin/sh\n", encoding="utf-8")
                 executable.chmod(0o755)
-                with patch("agents_status.core._version", return_value="grok 1.0.100 (a43f92cc35ed) [stable]"):
+                with patch("agentup.core._version", return_value="grok 1.0.100 (a43f92cc35ed) [stable]"):
                     status = scan_agent(SPEC, home=self.home, env={**env, "PATH": ""})
                 self.assertEqual((status.status, status.executable), (StatusKind.INSTALLED, executable))
                 executable.unlink()
 
     def test_install_and_update_commands(self):
         status = self.status(self.home / ".grok/bin/grok")
-        with patch("agents_status.core._which", side_effect=lambda name: name):
+        with patch("agentup.core._which", side_effect=lambda name: name):
             for platform, url, marker in (
                 ("linux", "https://x.ai/cli/install.sh", "pipefail"),
                 ("win32", "https://x.ai/cli/install.ps1", "LASTEXITCODE"),
             ):
-                with self.subTest(platform=platform), patch("agents_status.core.sys.platform", platform):
+                with self.subTest(platform=platform), patch("agentup.core.sys.platform", platform):
                     command, reason = install_command(status)
                     self.assertEqual(reason, "")
                     self.assertIn(url, command.display)
@@ -139,7 +139,7 @@ class GrokTests(unittest.TestCase):
         self.file(".grok/downloads/grok-windows-x86_64.exe", b"MZ\x90\x00")
         git = self.home / "AppData/Local/grok/git"
         git.mkdir(parents=True)
-        with patch("agents_status.core.sys.platform", "win32"), patch("agents_status.core._which", return_value=None):
+        with patch("agentup.core.sys.platform", "win32"), patch("agentup.core._which", return_value=None):
             plan, reason = uninstall_plan(self.status(executable), home=self.home)
         self.assertEqual(reason, "")
         self.assertEqual(plan.paths, (self.home / ".grok/bin", self.home / ".grok/downloads", git))
@@ -158,11 +158,11 @@ class GrokTests(unittest.TestCase):
             with self.subTest(channel=value):
                 self.file(".grok/config.toml", f'[cli]\ninstaller = "internal"\nchannel = "{value}"\n'.encode())
                 self.assertEqual(release_source(status, home=self.home), ReleaseSource("grok", expected))
-        with patch("agents_status.latest._fetch", return_value=b"1.0.103\n") as fetch:
+        with patch("agentup.latest._fetch", return_value=b"1.0.103\n") as fetch:
             self.assertEqual(fetch_latest(ReleaseSource("grok", "alpha")), "1.0.103")
             fetch.assert_called_once_with("https://x.ai/cli/alpha", "text/plain")
         for body in (b"", b"v1.0.0\n", b"<html>", b"\xff"):
-            with self.subTest(body=body), patch("agents_status.latest._fetch", return_value=body):
+            with self.subTest(body=body), patch("agentup.latest._fetch", return_value=body):
                 with self.assertRaises(LatestError):
                     fetch_latest(ReleaseSource("grok", "stable"))
 

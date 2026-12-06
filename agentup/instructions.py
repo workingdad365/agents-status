@@ -5,11 +5,11 @@ import hashlib
 import os
 from pathlib import Path
 import stat
-import sys
 import tempfile
 from typing import Mapping, Sequence
 
 from .core import AGENTS, AgentSpec, _config_root, _which
+from .settings import config_dir
 
 
 MARK_BEGIN = "<!-- GLOBAL_INSTRUCTIONS:BEGIN -->"
@@ -65,13 +65,7 @@ class SyncResult:
 
 def user_instructions_path() -> Path:
     """앱 업데이트와 독립적인 사용자 편집본 위치를 반환함."""
-    if sys.platform == "win32":
-        base = Path(os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming")))
-    elif sys.platform == "darwin":
-        base = Path.home() / "Library" / "Application Support"
-    else:
-        base = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
-    return base / "agents-status" / "GLOBAL_INSTRUCTIONS.md"
+    return config_dir() / "GLOBAL_INSTRUCTIONS.md"
 
 
 def default_instructions_path() -> Path:

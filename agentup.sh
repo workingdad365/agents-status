@@ -2,4 +2,4 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-exec uv run --project "$SCRIPT_DIR" agents-status "$@"
+exec uv run --project "$SCRIPT_DIR" agentup "$@"

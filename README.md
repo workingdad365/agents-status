@@ -1,4 +1,4 @@
-# agents-status
+# agentup
 
 AI 코딩 에이전트의 설치 상태·버전·LLM 프로바이더를 확인하고, 설치·업데이트·삭제와 글로벌 지침 동기화를 수행하는 터미널 앱.
 
@@ -10,10 +10,10 @@ Git·Python·uv 없이 설치 가능. 아래 명령은 버전 지정 없이 **�
 
 ```bash
 curl --fail --location --proto '=https' --proto-redir '=https' \
-  https://github.com/workingdad365/agents-status-releases/releases/latest/download/install.sh \
-  -o install-agents-status.sh &&
-sh install-agents-status.sh &&
-"$HOME/.local/bin/agents-status"
+  https://github.com/workingdad365/agentup-releases/releases/latest/download/install.sh \
+  -o install-agentup.sh &&
+sh install-agentup.sh &&
+"$HOME/.local/bin/agentup"
 ```
 
 ### Windows PowerShell
@@ -24,10 +24,10 @@ sh install-agents-status.sh &&
 
 ```powershell
 Invoke-WebRequest -UseBasicParsing -ErrorAction Stop `
-  https://github.com/workingdad365/agents-status-releases/releases/latest/download/install.ps1 `
-  -OutFile install-agents-status.ps1 &&
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install-agents-status.ps1 &&
-& "$env:LOCALAPPDATA\agents-status\bin\agents-status.cmd"
+  https://github.com/workingdad365/agentup-releases/releases/latest/download/install.ps1 `
+  -OutFile install-agentup.ps1 &&
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install-agentup.ps1 &&
+& "$env:LOCALAPPDATA\agentup\bin\agentup.cmd"
 ```
 
 #### Windows PowerShell 5.1
@@ -37,17 +37,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-agents-status.ps1 
 ```powershell
 & {
     Invoke-WebRequest -UseBasicParsing -ErrorAction Stop `
-      https://github.com/workingdad365/agents-status-releases/releases/latest/download/install.ps1 `
-      -OutFile install-agents-status.ps1
-    powershell -NoProfile -ExecutionPolicy Bypass -File .\install-agents-status.ps1
+      https://github.com/workingdad365/agentup-releases/releases/latest/download/install.ps1 `
+      -OutFile install-agentup.ps1
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\install-agentup.ps1
     if ($LASTEXITCODE -ne 0) { throw '설치 실패로 실행 중단' }
-    & "$env:LOCALAPPDATA\agents-status\bin\agents-status.cmd"
+    & "$env:LOCALAPPDATA\agentup\bin\agentup.cmd"
 }
 ```
 
-설치 후 새 터미널에서는 `agents-status`로 실행 가능. PATH 자동 등록을 원하지 않으면 `--no-path` / `-NoPath` 사용. fish 등 bash·zsh 이외의 셸에서는 `~/.local/bin`을 PATH에 직접 추가함.
+설치 후 새 터미널에서는 `agentup`로 실행 가능. PATH 자동 등록을 원하지 않으면 `--no-path` / `-NoPath` 사용. fish 등 bash·zsh 이외의 셸에서는 `~/.local/bin`을 PATH에 직접 추가함.
 
-기존 uv 설치를 확인하면 새 패키지 검증 후 자동으로 `uv tool uninstall agents-status`를 실행하고 릴리스 설치를 계속함. 전환 실패 시 기존 uv 환경과 실행기를 복구함. uv 소유로 확인되지 않은 실행기는 자동 삭제하지 않음.
+기존 uv 설치를 확인하면 새 패키지 검증 후 자동으로 `uv tool uninstall agentup`를 실행하고 릴리스 설치를 계속함. 전환 실패 시 기존 uv 환경과 실행기를 복구함. uv 소유로 확인되지 않은 실행기는 자동 삭제하지 않음.
 
 | 환경 | 요구 사항 |
 |---|---|
@@ -56,7 +56,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-agents-status.ps1 
 | Windows | x64, PowerShell 5.1 이상. ARM64는 x64 에뮬레이션 사용 |
 | Linux / macOS 설치 도구 | curl, unzip/zipinfo, sha256sum 또는 shasum |
 
-실행 패키지는 [공개 릴리스](https://github.com/workingdad365/agents-status-releases/releases)에서 다운로드 가능. 소스 저장소는 비공개이며, GitHub의 자동 생성 `Source code` 압축 파일에는 앱 소스가 포함되지 않음. OS 코드 서명·공증은 제공하지 않으므로 보안 정책에 따라 실행 허용이 필요할 수 있음.
+실행 패키지는 [공개 릴리스](https://github.com/workingdad365/agentup-releases/releases)에서 다운로드 가능. 소스 저장소는 비공개이며, GitHub의 자동 생성 `Source code` 압축 파일에는 앱 소스가 포함되지 않음. OS 코드 서명·공증은 제공하지 않으므로 보안 정책에 따라 실행 허용이 필요할 수 있음.
 
 Linux 배포본은 GLIBC 2.28 기반 manylinux 컨테이너에서 생성하고, Rocky Linux 8·9에서 ZIP 추출 후 `--version`·`--self-check` 실행을 검증함. 기존 Ubuntu 기반 배포본의 `GLIBC_2.35`·`GLIBC_2.38` 오류는 호환 빌드가 반영된 릴리스 설치가 필요함.
 
@@ -74,7 +74,7 @@ Linux 배포본은 GLIBC 2.28 기반 manylinux 컨테이너에서 생성하고, 
 | 전체 동기화 | 지원하는 모든 에이전트에 글로벌 지침 반영 |
 | 동기화 시 배포 지침으로 편집본 덮어쓰기 | 체크 시 배포 지침으로 사용자 편집본을 갱신한 뒤 동기화 |
 | 기본 설정 적용 | 설치된 Command Code·Crush·OpenCode에 누락된 기본 설정 추가 |
-| 앱 업데이트 확인 / 앱 업데이트 | agents-status 자체 업데이트 확인 및 설치 |
+| 앱 업데이트 확인 / 앱 업데이트 | agentup 자체 업데이트 확인 및 설치 |
 | `R` | 설치 상태와 버전 새로고침. 최신 버전도 캐시 없이 다시 조회 |
 | 마우스 드래그 / `Ctrl+C` | 하단 로그 선택 및 복사 |
 | `Q` | 종료. 작업 중에는 중단 여부 확인 |
@@ -106,7 +106,7 @@ Linux 배포본은 GLIBC 2.28 기반 manylinux 컨테이너에서 생성하고, 
 
 최신 버전은 npm 레지스트리(dist-tags), GitHub 릴리스(Hermes, Goose, Ante, Prime Agent, jcode), PyPI(Mistral Vibe), Antigravity, Kiro CLI 업데이트 매니페스트, Grok Build 채널 버전 파일에서 병렬 조회함. Claude는 `~/.claude/settings.json`의 `autoUpdatesChannel`이 `stable`이면 stable 배포를 기준으로 비교하고, OpenCode는 설치된 주 버전에 맞는 패키지를 사용함. Grok Build는 `~/.grok/config.toml`의 `[cli] channel`(기본 `stable`) 채널과 비교함. 조회 결과는 1시간 동안 캐시하고 `R` 새로고침 시 다시 조회함. 사내 TLS 검사 환경에서도 앱 업데이트 확인과 같은 인증서 설정을 사용함.
 
-설치 버전이 최신보다 낮으면 상태 열에 자홍색 `업데이트 가능`으로 표시함. 최신 버전 조회에 실패하면 `확인 실패`로 표시하고 개별 업데이트만 허용함. 업데이트 후에도 최신 버전보다 낮으면 로그에 안내함. 네트워크 조회를 끄려면 `AGENTS_STATUS_OFFLINE=1` 환경 변수를 설정함.
+설치 버전이 최신보다 낮으면 상태 열에 자홍색 `업데이트 가능`으로 표시함. 최신 버전 조회에 실패하면 `확인 실패`로 표시하고 개별 업데이트만 허용함. 업데이트 후에도 최신 버전보다 낮으면 로그에 안내함. 네트워크 조회를 끄려면 `AGENTUP_OFFLINE=1` 환경 변수를 설정함.
 
 ## 지원 에이전트
 
@@ -142,14 +142,14 @@ OpenClaw의 npm 설치본은 기존 npm과 전역 설치 경로를 유지한 채
 
 기본 원본을 편집할 때 사용자 사본과 복사 당시의 내용 해시(`GLOBAL_INSTRUCTIONS.base.sha256`)를 생성함. 실제로 내용을 수정한 편집본만 이후 실행에서도 우선 사용함. 단순히 열었다 닫거나 같은 내용으로 저장한 경우에는 앱 업데이트 후에도 새 배포 지침을 자동 선택함. BOM과 줄바꿈 형식만 달라진 경우도 미수정으로 취급함. 이전 버전에서 만든 사본도 과거 배포 원문과 내용이 일치하면 새 배포 지침을 사용함. 에이전트에 적용하려면 지침 동기화를 실행해야 함.
 
-사용자 편집본은 Linux의 `$XDG_CONFIG_HOME/agents-status/GLOBAL_INSTRUCTIONS.md`(기본 `~/.config`), macOS의 `~/Library/Application Support/agents-status/GLOBAL_INSTRUCTIONS.md`, Windows의 `%APPDATA%\agents-status\GLOBAL_INSTRUCTIONS.md`에 보관함. 직접 수정한 내용은 앱 업데이트 후에도 유지함. `--instructions`로 지정한 파일은 해당 파일을 직접 편집하고 동기화함. 별도 파일을 사용하려면 실행 시 지정함.
+사용자 편집본은 Linux의 `$XDG_CONFIG_HOME/agentup/GLOBAL_INSTRUCTIONS.md`(기본 `~/.config`), macOS의 `~/Library/Application Support/agentup/GLOBAL_INSTRUCTIONS.md`, Windows의 `%APPDATA%\agentup\GLOBAL_INSTRUCTIONS.md`에 보관함. 직접 수정한 내용은 앱 업데이트 후에도 유지함. `--instructions`로 지정한 파일은 해당 파일을 직접 편집하고 동기화함. 별도 파일을 사용하려면 실행 시 지정함.
 
 ```bash
-agents-status --instructions /path/to/GLOBAL_INSTRUCTIONS.md
+agentup --instructions /path/to/GLOBAL_INSTRUCTIONS.md
 ```
 
 ```powershell
-agents-status --instructions C:\path\to\GLOBAL_INSTRUCTIONS.md
+agentup --instructions C:\path\to\GLOBAL_INSTRUCTIONS.md
 ```
 
 사용자 수정본을 배포 지침으로 되돌리려면 `동기화 시 배포 지침으로 편집본 덮어쓰기`를 체크한 뒤 `지침 동기화` 또는 `지침 전체 동기화`를 실행함. 편집본을 현재 배포 지침으로 덮어쓰고 기준 해시도 갱신하므로, 이후 직접 수정하지 않으면 다음 배포 지침도 자동 선택함. 체크만으로는 파일을 변경하지 않으며 기본값은 해제 상태임. 체크 상태는 앱 종료 시 초기화되고, 체크를 유지하면 동기화할 때마다 배포 지침으로 다시 덮어씀. `--instructions`로 원본을 지정한 경우 체크박스는 비활성화됨.
@@ -232,11 +232,11 @@ Windows에서 Qwen Code의 공식 설치 / 자체 업데이트 명령은 Windows
 
 | 환경 | 설치 경로 | 실행기 |
 |---|---|---|
-| Linux / WSL2 | `~/.local/share/agents-status` | `~/.local/bin/agents-status` |
-| macOS | `~/Library/Application Support/agents-status` | `~/.local/bin/agents-status` |
-| Windows | `%LOCALAPPDATA%\agents-status` | 설치 경로의 `bin\agents-status.cmd` |
+| Linux / WSL2 | `~/.local/share/agentup` | `~/.local/bin/agentup` |
+| macOS | `~/Library/Application Support/agentup` | `~/.local/bin/agentup` |
+| Windows | `%LOCALAPPDATA%\agentup` | 설치 경로의 `bin\agentup.cmd` |
 
-Linux·macOS는 셸 설정의 `# agents-status PATH`부터 `# agents-status PATH end`까지 제거함. Windows는 사용자 PATH에서 해당 `bin` 항목을 제거함. 공용 `~/.local/bin` 디렉터리 자체는 삭제하지 않음.
+Linux·macOS는 셸 설정의 `# agentup PATH`부터 `# agentup PATH end`까지 제거함. Windows는 사용자 PATH에서 해당 `bin` 항목을 제거함. 공용 `~/.local/bin` 디렉터리 자체는 삭제하지 않음.
 
 ## 개발 및 테스트
 
@@ -244,20 +244,20 @@ Python 3.13.x와 [uv](https://docs.astral.sh/uv/) 필요.
 
 ```bash
 uv sync
-uv run agents-status
+uv run agentup
 uv run python -m unittest -v
 ```
 
-실행 스크립트 `./agents_status.sh` 또는 `.\agents_status.ps1`도 사용 가능. 설치 테스트에는 unzip/zipinfo 필요.
+실행 스크립트 `./agentup.sh` 또는 `.\agentup.ps1`도 사용 가능. 설치 테스트에는 unzip/zipinfo 필요.
 
 ## 릴리스 게시
 
 ### 최초 1회 설정
 
-Git, uv, GitHub CLI와 Bash 또는 PowerShell 5.1 이상이 필요하며, `gh auth login`으로 로그인함. 공개 배포 저장소 `workingdad365/agents-status-releases`에만 **Contents: Read and write** 권한을 가진 fine-grained 토큰을 발급하고 비공개 소스 저장소에 등록함.
+Git, uv, GitHub CLI와 Bash 또는 PowerShell 5.1 이상이 필요하며, `gh auth login`으로 로그인함. 공개 배포 저장소 `workingdad365/agentup-releases`에만 **Contents: Read and write** 권한을 가진 fine-grained 토큰을 발급하고 비공개 소스 저장소에 등록함.
 
 ```bash
-gh secret set RELEASE_TOKEN --repo workingdad365/agents-status
+gh secret set RELEASE_TOKEN --repo workingdad365/agentup
 ```
 
 매 배포 시 재등록할 필요 없음. 토큰 만료·폐기·교체 시에만 다시 등록함.
@@ -294,6 +294,6 @@ Windows PowerShell 5.1 또는 PowerShell 7에서 실행함.
 
 - **커밋 전 검증 실패:** 버전·잠금 파일을 실행 전 상태로 복구함. 원인을 수정하고 커밋한 뒤 다시 실행함.
 - **커밋 후 푸시 실패:** 릴리스 커밋과 생성된 태그를 보존함. 오류 안내의 태그를 확인하고 `git push --atomic origin main <해당 태그>`로 푸시를 재개함. 태그 생성 자체가 실패했다면 먼저 해당 커밋에 태그를 생성함.
-- **CI 또는 게시 실패:** [Release Actions](https://github.com/workingdad365/agents-status/actions/workflows/release.yml)에서 해당 실행의 오류 확인. 권한 문제만 수정했다면 실패 작업을 재실행할 수 있음. 코드나 테스트 수정이 필요하면 수정 후 커밋하고 `./release.sh` 또는 `.\release.ps1`로 다음 버전을 배포함. 기존 실행을 재시도하면 같은 태그의 이전 코드를 사용하므로 새 수정 사항은 반영되지 않음.
+- **CI 또는 게시 실패:** [Release Actions](https://github.com/workingdad365/agentup/actions/workflows/release.yml)에서 해당 실행의 오류 확인. 권한 문제만 수정했다면 실패 작업을 재실행할 수 있음. 코드나 테스트 수정이 필요하면 수정 후 커밋하고 `./release.sh` 또는 `.\release.ps1`로 다음 버전을 배포함. 기존 실행을 재시도하면 같은 태그의 이전 코드를 사용하므로 새 수정 사항은 반영되지 않음.
 
 커밋 후 실패했을 때 무작정 스크립트를 다시 실행하면 버전이 한 번 더 증가하므로 기존 배포 상태를 먼저 확인함. 수동 태그 생성이나 버전 파일 수정은 일반 배포 절차에 필요 없음.

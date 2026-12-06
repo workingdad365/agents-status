@@ -9,7 +9,7 @@ a = Analysis(
     pathex=[str(root)],
     binaries=textual_binaries,
     datas=textual_data + collect_data_files("certifi") + copy_metadata("textual", recursive=True) + [
-        (str(root / "GLOBAL_INSTRUCTIONS.md"), "agents_status"),
+        (str(root / "GLOBAL_INSTRUCTIONS.md"), "agentup"),
     ],
     hiddenimports=textual_imports + collect_submodules("rich._unicode_data"),
     hookspath=[],
@@ -23,7 +23,7 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz, a.scripts, [],
     exclude_binaries=True,
-    name="agents-status",
+    name="agentup",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -31,4 +31,4 @@ exe = EXE(
     console=True,
     contents_directory="_internal",
 )
-coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="agents-status")
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="agentup")

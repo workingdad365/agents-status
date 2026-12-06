@@ -3,8 +3,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
-SOURCE_REPO=workingdad365/agents-status
-RELEASE_REPO=workingdad365/agents-status-releases
+SOURCE_REPO=workingdad365/agentup
+RELEASE_REPO=workingdad365/agentup-releases
 
 fail() { printf '배포 중단: %s\n' "$*" >&2; exit 1; }
 [[ $# -eq 0 ]] || fail '인자 없이 ./release.sh 실행. 패치 버전은 자동 증가함.'
@@ -20,7 +20,7 @@ git fetch --no-tags origin main
 git merge-base --is-ancestor FETCH_HEAD HEAD || fail '원격 main 변경을 먼저 반영해야 함'
 
 uv sync --locked
-VERSION=$(uv run --no-sync python -c 'import re; from agents_status import __version__; assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", __version__), "안정 버전 형식 필요"; major, minor, patch = map(int, __version__.split(".")); print(f"{major}.{minor}.{patch + 1}")')
+VERSION=$(uv run --no-sync python -c 'import re; from agentup import __version__; assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", __version__), "안정 버전 형식 필요"; major, minor, patch = map(int, __version__.split(".")); print(f"{major}.{minor}.{patch + 1}")')
 TAG="v$VERSION"
 if git show-ref --verify --quiet "refs/tags/$TAG"; then
     fail "로컬 태그 $TAG 이미 존재. 기존 배포 상태 확인 필요"
@@ -36,9 +36,9 @@ cleanup() {
     trap - EXIT
     if [[ $status -ne 0 ]]; then
         if [[ $COMMITTED -eq 0 && $BACKED_UP -eq 1 ]]; then
-            cp "$TEMP_DIR/version.py" agents_status/__init__.py
+            cp "$TEMP_DIR/version.py" agentup/__init__.py
             cp "$TEMP_DIR/uv.lock" uv.lock
-            git restore --staged -- agents_status/__init__.py uv.lock
+            git restore --staged -- agentup/__init__.py uv.lock
             printf '검증 실패: 버전 및 잠금 파일을 실행 전 상태로 복구함.\n' >&2
         elif [[ $COMMITTED -eq 1 ]]; then
             printf '릴리스 커밋은 보존됨. 현재 배포를 확인하기 전 스크립트 재실행 금지.\n' >&2
@@ -55,7 +55,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-cp agents_status/__init__.py "$TEMP_DIR/version.py"
+cp agentup/__init__.py "$TEMP_DIR/version.py"
 cp uv.lock "$TEMP_DIR/uv.lock"
 BACKED_UP=1
 
@@ -65,7 +65,7 @@ import pathlib
 import re
 import sys
 
-path = pathlib.Path("agents_status/__init__.py")
+path = pathlib.Path("agentup/__init__.py")
 source = path.read_text(encoding="utf-8")
 updated, count = re.subn(
     r'^__version__ = "[0-9]+\.[0-9]+\.[0-9]+"$',
@@ -79,13 +79,13 @@ uv lock
 uv sync --locked
 uv run --no-sync python packaging/build_release.py --check-tag "$TAG"
 uv run --no-sync python -m unittest discover -v
-uv run --no-sync agents-status --version
-uv run --no-sync agents-status --self-check
+uv run --no-sync agentup --version
+uv run --no-sync agentup --self-check
 
-git add agents_status/__init__.py uv.lock
+git add agentup/__init__.py uv.lock
 git commit -m "release: $TAG"
 COMMITTED=1
-git tag -a "$TAG" -m "agents-status $VERSION"
+git tag -a "$TAG" -m "agentup $VERSION"
 COMMIT=$(git rev-parse HEAD)
 git push --atomic origin main "$TAG"
 PUSHED=1
@@ -107,7 +107,7 @@ import sys
 
 version = sys.argv[1]
 release = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
-expected = {f"agents-status-{version}-{target}.zip" for target in (
+expected = {f"agentup-{version}-{target}.zip" for target in (
     "linux-x86_64", "linux-aarch64", "macos-x86_64", "macos-aarch64", "windows-x86_64",
 )} | {"install.sh", "install.ps1", "SHA256SUMS"}
 if (release["tagName"] != f"v{version}" or release["isDraft"] or release["isPrerelease"]

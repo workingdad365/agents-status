@@ -30,8 +30,8 @@ class ReleaseChecks:
         self.git("config", "tag.gpgsign", "false")
         self.git("config", "core.autocrlf", "false")
         self.git("remote", "add", "origin", str(self.remote))
-        (self.repo / "agents_status").mkdir()
-        self.version = self.repo / "agents_status/__init__.py"
+        (self.repo / "agentup").mkdir()
+        self.version = self.repo / "agentup/__init__.py"
         self.version.write_text('__version__ = "1.0.14"\n')
         (self.repo / "uv.lock").write_text("initial lock\n")
         (self.repo / ".gitignore").write_text("__pycache__/\n")
@@ -51,7 +51,7 @@ if args[:3] == ["python", "-m", "unittest"]:
     sys.exit(int(os.environ.get("FAIL_TESTS", "0")))
 if args[:2] == ["python", "packaging/build_release.py"]:
     sys.exit(0)
-if args[0] == "agents-status":
+if args[0] == "agentup":
     sys.exit(0)
 if args[0] == "python":
     os.execv(sys.executable, [sys.executable, *args[1:]])
@@ -62,7 +62,7 @@ args = sys.argv[1:]
 if args[:2] == ["auth", "status"]:
     sys.exit(int(os.environ.get("FAIL_AUTH", "0")))
 if args[:2] == ["repo", "view"]:
-    print("workingdad365/agents-status")
+    print("workingdad365/agentup")
 elif args[:2] == ["secret", "list"]:
     print("RELEASE_TOKEN" if args[-1] == ".[].name" else "true")
 elif args[:2] == ["run", "list"]:
@@ -71,7 +71,7 @@ elif args[:2] == ["run", "watch"]:
     sys.exit(int(os.environ.get("FAIL_CI", "0")))
 elif args[:2] == ["release", "view"]:
     tag = args[2]
-    names = [f"agents-status-{tag[1:]}-{target}.zip" for target in
+    names = [f"agentup-{tag[1:]}-{target}.zip" for target in
              ("linux-x86_64", "linux-aarch64", "macos-x86_64", "macos-aarch64", "windows-x86_64")]
     names += ["install.sh", "install.ps1", "SHA256SUMS"]
     if os.environ.get("INCOMPLETE_RELEASE"):

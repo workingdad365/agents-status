@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from agents_status.core import (
+from agentup.core import (
     AGENTS, AgentStatus, CommandResult, StatusKind, run_uninstall, uninstall_plan, update_command,
 )
 
@@ -28,7 +28,7 @@ class NativePathAliasTests(unittest.IsolatedAsyncioTestCase):
         environment.start()
         self.addCleanup(environment.stop)
         for target, value in (("_which", None), ("_clean_user_environment", [])):
-            mock = patch(f"agents_status.core.{target}", return_value=value)
+            mock = patch(f"agentup.core.{target}", return_value=value)
             mock.start()
             self.addCleanup(mock.stop)
 
@@ -136,7 +136,7 @@ class NativePathAliasTests(unittest.IsolatedAsyncioTestCase):
         acp = self.alias / ".local/bin/hermes-acp"
         self.symlink(acp, other)
         settings = self.file(self.home / ".hermes/config.yaml", b"keep: true")
-        with patch("agents_status.core.sys.platform", "linux"):
+        with patch("agentup.core.sys.platform", "linux"):
             plan, reason = uninstall_plan(self.status("hermes", shim), home=self.alias)
         self.assertEqual(reason, "")
         self.assertEqual(plan.paths, (shim, companion, checkout))
@@ -154,7 +154,7 @@ class NativePathAliasTests(unittest.IsolatedAsyncioTestCase):
         (checkout / "hermes_cli").mkdir(parents=True)
         self.file(checkout / "venv/Scripts/hermes.exe", b"MZ\x00\x00")
         executable = self.alias / ".hermes/hermes-agent/venv/Scripts/hermes.exe"
-        with patch("agents_status.core.sys.platform", "win32"):
+        with patch("agentup.core.sys.platform", "win32"):
             plan, reason = uninstall_plan(self.status("hermes", executable), home=self.alias)
         self.assertEqual(reason, "")
         self.assertEqual(plan.paths, (checkout,))
@@ -168,7 +168,7 @@ class NativePathAliasTests(unittest.IsolatedAsyncioTestCase):
         companion = executable.with_name("hermes-acp.exe")
         os.link(executable, companion)
         shared = self.file(executable.with_name("uv.exe"), b"MZ")
-        with patch("agents_status.core.sys.platform", "win32"):
+        with patch("agentup.core.sys.platform", "win32"):
             plan, reason = uninstall_plan(self.status("hermes", executable), home=self.home)
         self.assertEqual(reason, "")
         result = await run_uninstall(plan)
@@ -186,7 +186,7 @@ class NativePathAliasTests(unittest.IsolatedAsyncioTestCase):
                 executable = self.alias / prefix / "WinGet/Links/copilot.EXE"
                 self.symlink(executable, package)
                 status = self.status("copilot", executable)
-                with patch("agents_status.core._which", return_value="winget"):
+                with patch("agentup.core._which", return_value="winget"):
                     plan, reason = uninstall_plan(status, home=self.alias)
                 self.assertEqual(reason, "")
                 self.assertEqual(plan.command.argv[1:4], ("uninstall", "--id", "GitHub.Copilot"))
@@ -195,10 +195,10 @@ class NativePathAliasTests(unittest.IsolatedAsyncioTestCase):
                 executable.write_bytes(b"MZ\x00\x00")
                 backup = self.file(executable.with_name("copilot.exe.old-1"))
                 shared = self.file(executable.with_name("other.exe"))
-                with patch("agents_status.core._which", return_value="winget"):
+                with patch("agentup.core._which", return_value="winget"):
                     plan, reason = uninstall_plan(status, home=self.alias)
                 self.assertEqual(reason, "")
-                with patch("agents_status.core.run_update", new_callable=AsyncMock, return_value=CommandResult(0, "")) as command:
+                with patch("agentup.core.run_update", new_callable=AsyncMock, return_value=CommandResult(0, "")) as command:
                     result = await run_uninstall(plan)
                 command.assert_awaited_once_with(plan.command, on_output=None)
                 self.assertEqual(result.returncode, 0)
@@ -219,7 +219,7 @@ class NativePathAliasTests(unittest.IsolatedAsyncioTestCase):
                 executable = self.file(self.alias / binary, b"MZ\x00\x00")
                 settings = self.file(self.home / config, b"keep")
                 shared = self.file(self.home / "AppData/Local/shared/tool.exe")
-                with patch("agents_status.core.sys.platform", "win32"):
+                with patch("agentup.core.sys.platform", "win32"):
                     plan, reason = uninstall_plan(self.status(key, executable), home=self.home)
                 self.assertEqual(reason, "")
                 result = await run_uninstall(plan)

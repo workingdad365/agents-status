@@ -6,26 +6,26 @@ from unittest.mock import AsyncMock, patch
 
 from textual.widgets import Button
 
-from agents_status.app import AgentsStatusApp, ConfirmAppUpdate
-from agents_status.self_update import Release, UpdateError
+from agentup.app import AgentUpApp, ConfirmAppUpdate
+from agentup.self_update import Release, UpdateError
 
 
 RELEASE = Release(
     "1.0.13",
-    "https://github.com/workingdad365/agents-status-releases/releases/tag/v1.0.13",
-    "https://github.com/workingdad365/agents-status-releases/releases/download/v1.0.13/agents-status-1.0.13-linux-x86_64.zip",
-    "https://github.com/workingdad365/agents-status-releases/releases/download/v1.0.13/SHA256SUMS",
+    "https://github.com/workingdad365/agentup-releases/releases/tag/v1.0.13",
+    "https://github.com/workingdad365/agentup-releases/releases/download/v1.0.13/agentup-1.0.13-linux-x86_64.zip",
+    "https://github.com/workingdad365/agentup-releases/releases/download/v1.0.13/SHA256SUMS",
 )
 
 
 class AppUpdateTests(unittest.IsolatedAsyncioTestCase):
     async def test_declining_release_keeps_app_running_without_download(self):
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.app.installation_root", return_value=None), patch("agents_status.app.prepare_update") as prepare:
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[])), patch("agentup.app.installation_root", return_value=None), patch("agentup.app.prepare_update") as prepare:
+            app = AgentUpApp()
             async with app.run_test(size=(100, 32)) as pilot:
                 await app.workers.wait_for_complete()
                 app.available_release = RELEASE
-                with patch("agents_status.app.installation_root", return_value=Path("/managed")):
+                with patch("agentup.app.installation_root", return_value=Path("/managed")):
                     await pilot.click("#self-update")
                 self.assertIsInstance(app.screen, ConfirmAppUpdate)
                 await pilot.press("escape")
@@ -37,8 +37,8 @@ class AppUpdateTests(unittest.IsolatedAsyncioTestCase):
                 prepare.assert_not_called()
 
     async def test_source_install_does_not_offer_destructive_self_replacement(self):
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.app.installation_root", return_value=None), patch("agents_status.app.prepare_update") as prepare:
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[])), patch("agentup.app.installation_root", return_value=None), patch("agentup.app.prepare_update") as prepare:
+            app = AgentUpApp()
             async with app.run_test(size=(100, 32)) as pilot:
                 await app.workers.wait_for_complete()
                 app.available_release = RELEASE
@@ -49,8 +49,8 @@ class AppUpdateTests(unittest.IsolatedAsyncioTestCase):
                 prepare.assert_not_called()
 
     async def test_check_failure_does_not_disable_agent_management(self):
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.app.installation_root", return_value=None), patch("agents_status.app.check_for_update", side_effect=UpdateError("offline")):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[])), patch("agentup.app.installation_root", return_value=None), patch("agentup.app.check_for_update", side_effect=UpdateError("offline")):
+            app = AgentUpApp()
             async with app.run_test(size=(100, 32)) as pilot:
                 await app.workers.wait_for_complete()
                 await pilot.click("#self-update")
@@ -72,12 +72,12 @@ class AppUpdateTests(unittest.IsolatedAsyncioTestCase):
             release.wait(timeout=10)
             raise UpdateError("checksum mismatch")
 
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.app.installation_root", return_value=None), patch("agents_status.app.prepare_update", side_effect=prepare):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[])), patch("agentup.app.installation_root", return_value=None), patch("agentup.app.prepare_update", side_effect=prepare):
+            app = AgentUpApp()
             async with app.run_test(size=(100, 32)) as pilot:
                 await app.workers.wait_for_complete()
                 app.available_release = RELEASE
-                with patch("agents_status.app.installation_root", return_value=Path("/managed")):
+                with patch("agentup.app.installation_root", return_value=Path("/managed")):
                     await pilot.click("#self-update")
                 await pilot.pause()
                 await pilot.click("#apply")

@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock, patch
 
 from textual.widgets import Button, RichLog
 
-from agents_status.app import AgentsStatusApp
-from agents_status.instructions import default_instructions_path
+from agentup.app import AgentUpApp
+from agentup.instructions import default_instructions_path
 
 
 class EditorTests(unittest.IsolatedAsyncioTestCase):
@@ -17,8 +17,8 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
             source = Path(directory).resolve() / "bundled.md"
             source.write_text("original\n", encoding="utf-8")
             destination = Path(directory).resolve() / "config/GLOBAL_INSTRUCTIONS.md"
-            with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.instructions.bundled_instructions_path", return_value=source), patch("agents_status.instructions.user_instructions_path", return_value=destination), patch("agents_status.app.user_instructions_path", return_value=destination), patch("agents_status.app.shutil.which", return_value="/usr/bin/nano"), patch("agents_status.app.subprocess.run") as run:
-                app = AgentsStatusApp()
+            with patch("agentup.app.scan_agents", AsyncMock(return_value=[])), patch("agentup.instructions.bundled_instructions_path", return_value=source), patch("agentup.instructions.user_instructions_path", return_value=destination), patch("agentup.app.user_instructions_path", return_value=destination), patch("agentup.app.shutil.which", return_value="/usr/bin/nano"), patch("agentup.app.subprocess.run") as run:
+                app = AgentUpApp()
                 async with app.run_test(size=(120, 30)) as pilot:
                     await pilot.pause()
                     buttons = list(app.query_one("#actions").query(Button))
@@ -38,15 +38,15 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
                         app.edit_instructions_pressed()
                     self.assertEqual(destination.read_text(), "updated\n")
                     self.assertEqual(app.instructions_source, source)
-                    self.assertEqual(AgentsStatusApp().instructions_source, source)
+                    self.assertEqual(AgentUpApp().instructions_source, source)
 
     async def test_real_edits_remain_overrides_after_bundle_update_and_noop(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory).resolve() / "bundled.md"
             source.write_text("original", encoding="utf-8")
             destination = Path(directory).resolve() / "config/GLOBAL_INSTRUCTIONS.md"
-            with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.instructions.bundled_instructions_path", return_value=source), patch("agents_status.instructions.user_instructions_path", return_value=destination), patch("agents_status.app.user_instructions_path", return_value=destination), patch("agents_status.app.shutil.which", return_value="editor"), patch("agents_status.app.subprocess.run", side_effect=lambda *args, **kwargs: destination.write_text("edited", encoding="utf-8")) as run:
-                app = AgentsStatusApp()
+            with patch("agentup.app.scan_agents", AsyncMock(return_value=[])), patch("agentup.instructions.bundled_instructions_path", return_value=source), patch("agentup.instructions.user_instructions_path", return_value=destination), patch("agentup.app.user_instructions_path", return_value=destination), patch("agentup.app.shutil.which", return_value="editor"), patch("agentup.app.subprocess.run", side_effect=lambda *args, **kwargs: destination.write_text("edited", encoding="utf-8")) as run:
+                app = AgentUpApp()
                 async with app.run_test(size=(120, 30)) as pilot:
                     await pilot.pause()
                     with patch.object(app, "suspend", side_effect=nullcontext):
@@ -59,7 +59,7 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(destination.read_text(), "edited")
                     self.assertEqual(app.instructions_source, destination)
                     self.assertEqual(default_instructions_path(), destination)
-                    self.assertEqual(AgentsStatusApp().instructions_source, destination)
+                    self.assertEqual(AgentUpApp().instructions_source, destination)
 
     async def test_failed_editor_preserves_saved_edits_and_ignores_unchanged_copy(self):
         for save in (False, True):
@@ -73,8 +73,8 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
                         destination.write_text("edited", encoding="utf-8")
                     raise subprocess.CalledProcessError(1, "editor")
 
-                with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])), patch("agents_status.instructions.bundled_instructions_path", return_value=source), patch("agents_status.instructions.user_instructions_path", return_value=destination), patch("agents_status.app.user_instructions_path", return_value=destination), patch("agents_status.app.shutil.which", return_value="editor"), patch("agents_status.app.subprocess.run", side_effect=edit):
-                    app = AgentsStatusApp()
+                with patch("agentup.app.scan_agents", AsyncMock(return_value=[])), patch("agentup.instructions.bundled_instructions_path", return_value=source), patch("agentup.instructions.user_instructions_path", return_value=destination), patch("agentup.app.user_instructions_path", return_value=destination), patch("agentup.app.shutil.which", return_value="editor"), patch("agentup.app.subprocess.run", side_effect=edit):
+                    app = AgentUpApp()
                     async with app.run_test(size=(120, 30)) as pilot:
                         await pilot.pause()
                         with patch.object(app, "suspend", side_effect=nullcontext), patch.object(app, "notify") as notify:
@@ -88,11 +88,11 @@ class EditorTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory).resolve() / "custom instructions.md"
             source.write_text("custom", encoding="utf-8")
-            with patch("agents_status.app.scan_agents", AsyncMock(return_value=[])):
-                app = AgentsStatusApp(instructions_source=source)
+            with patch("agentup.app.scan_agents", AsyncMock(return_value=[])):
+                app = AgentUpApp(instructions_source=source)
                 async with app.run_test(size=(120, 30)) as pilot:
                     await pilot.pause()
-                    with patch("agents_status.app.sys.platform", "win32"), patch("agents_status.app.shutil.which", return_value="edit.exe") as which, patch("agents_status.app.subprocess.run", side_effect=subprocess.CalledProcessError(1, "edit")) as run, patch.object(app, "suspend", side_effect=nullcontext), patch.object(app, "notify") as notify:
+                    with patch("agentup.app.sys.platform", "win32"), patch("agentup.app.shutil.which", return_value="edit.exe") as which, patch("agentup.app.subprocess.run", side_effect=subprocess.CalledProcessError(1, "edit")) as run, patch.object(app, "suspend", side_effect=nullcontext), patch.object(app, "notify") as notify:
                         app.edit_instructions_pressed()
                         which.assert_called_once_with("edit")
                         run.assert_called_once_with(["edit.exe", str(source)], check=True)

@@ -6,10 +6,10 @@ from unittest.mock import AsyncMock, patch
 
 from textual.widgets import Button, DataTable, RichLog
 
-from agents_status import latest
-from agents_status.app import AgentsStatusApp
-from agents_status.core import AGENTS, AgentStatus, CommandResult, StatusKind, UpdateCommand
-from agents_status.latest import (
+from agentup import latest
+from agentup.app import AgentUpApp
+from agentup.core import AGENTS, AgentStatus, CommandResult, StatusKind, UpdateCommand
+from agentup.latest import (
     LatestError, ReleaseSource, compare_versions, fetch_latest, is_outdated, latest_versions,
     parse_version, release_source,
 )
@@ -84,7 +84,7 @@ class ReleaseSourceTests(unittest.TestCase):
 
     def test_github_and_agy_sources(self):
         self.assertEqual(release_source(installed("hermes", "0.23.4")), ReleaseSource("github", "NousResearch/hermes-agent", prefix="v"))
-        with patch("agents_status.latest.platform.system", return_value="Windows"), patch("agents_status.latest.platform.machine", return_value="AMD64"):
+        with patch("agentup.latest.platform.system", return_value="Windows"), patch("agentup.latest.platform.machine", return_value="AMD64"):
             self.assertEqual(release_source(installed("antigravity", "1.5.20")), ReleaseSource("agy", "windows_amd64"))
 
 
@@ -99,7 +99,7 @@ class FetchLatestTests(unittest.TestCase):
             (ReleaseSource("agy", "linux_amd64"), {"version": "1.5.20"}, "1.5.20", None),
         ]
         for source, payload, expected, url in cases:
-            with self.subTest(source=source), patch("agents_status.latest._fetch_json", return_value=payload) as fetch:
+            with self.subTest(source=source), patch("agentup.latest._fetch_json", return_value=payload) as fetch:
                 self.assertEqual(fetch_latest(source), expected)
                 if url:
                     fetch.assert_called_once_with(url)
@@ -111,7 +111,7 @@ class FetchLatestTests(unittest.TestCase):
             (ReleaseSource("github", "a/b", prefix="v"), {"tag_name": "rust-v1.0.0"}),
             (ReleaseSource("agy", "linux_amd64"), ["1.0.0"]),
         ):
-            with self.subTest(payload=payload), patch("agents_status.latest._fetch_json", return_value=payload):
+            with self.subTest(payload=payload), patch("agentup.latest._fetch_json", return_value=payload):
                 with self.assertRaises(LatestError):
                     fetch_latest(source)
 
@@ -122,8 +122,8 @@ class LatestVersionsTests(unittest.TestCase):
         self.addCleanup(latest.clear_cache)
 
     def test_offline_variable_skips_lookup(self):
-        with patch("agents_status.latest.fetch_latest") as fetch:
-            self.assertEqual(latest_versions([installed("kimi", "2.8.0")], env={"AGENTS_STATUS_OFFLINE": "1"}), ({}, []))
+        with patch("agentup.latest.fetch_latest") as fetch:
+            self.assertEqual(latest_versions([installed("kimi", "2.8.0")], env={"AGENTUP_OFFLINE": "1"}), ({}, []))
             fetch.assert_not_called()
 
     def test_lookup_caches_results_and_failures(self):
@@ -135,7 +135,7 @@ class LatestVersionsTests(unittest.TestCase):
                 raise LatestError("timeout")
             return "2.8.1"
 
-        with patch("agents_status.latest.fetch_latest", side_effect=fetch) as mocked:
+        with patch("agentup.latest.fetch_latest", side_effect=fetch) as mocked:
             versions, errors = latest_versions(statuses, env={})
             self.assertEqual(versions, {"kimi": "2.8.1", "qwen": None})
             self.assertEqual(errors, ["timeout"])
@@ -163,11 +163,11 @@ class AppLatestTests(unittest.IsolatedAsyncioTestCase):
             calls.append(command.argv[0])
             return CommandResult(0, "ok")
 
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=items)), \
-                patch("agents_status.app.latest_versions", return_value=(found, [])), \
-                patch("agents_status.app.update_command", side_effect=lambda status: (UpdateCommand((status.spec.key,), status.spec.key), "")) as plan, \
-                patch("agents_status.app.run_update", side_effect=run):
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=items)), \
+                patch("agentup.app.latest_versions", return_value=(found, [])), \
+                patch("agentup.app.update_command", side_effect=lambda status: (UpdateCommand((status.spec.key,), status.spec.key), "")) as plan, \
+                patch("agentup.app.run_update", side_effect=run):
+            app = AgentUpApp()
             async with app.run_test(size=(160, 40)) as pilot:
                 await pilot.pause()
                 table = app.query_one(DataTable)
@@ -195,10 +195,10 @@ class AppLatestTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_lookup_failure_keeps_update_available(self):
         items = [installed("kimi", "2.8.0")]
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=items)), \
-                patch("agents_status.app.latest_versions", return_value=({"kimi": None}, ["registry: timeout"])), \
-                patch("agents_status.app.run_update") as execute:
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=items)), \
+                patch("agentup.app.latest_versions", return_value=({"kimi": None}, ["registry: timeout"])), \
+                patch("agentup.app.run_update") as execute:
+            app = AgentUpApp()
             async with app.run_test() as pilot:
                 await pilot.pause()
                 await app.workers.wait_for_complete()
@@ -219,11 +219,11 @@ class AppLatestTests(unittest.IsolatedAsyncioTestCase):
             ("1.0.0", {}),
         ]:
             with self.subTest(version=version, latest=found), \
-                    patch("agents_status.app.scan_agents", AsyncMock(return_value=[installed("kimi", version)])), \
-                    patch("agents_status.app.latest_versions", return_value=(found, [])), \
-                    patch("agents_status.app.update_command") as plan, \
-                    patch("agents_status.app.run_update") as execute:
-                app = AgentsStatusApp()
+                    patch("agentup.app.scan_agents", AsyncMock(return_value=[installed("kimi", version)])), \
+                    patch("agentup.app.latest_versions", return_value=(found, [])), \
+                    patch("agentup.app.update_command") as plan, \
+                    patch("agentup.app.run_update") as execute:
+                app = AgentUpApp()
                 async with app.run_test() as pilot:
                     await pilot.pause()
                     await app.workers.wait_for_complete()
@@ -234,9 +234,9 @@ class AppLatestTests(unittest.IsolatedAsyncioTestCase):
                     execute.assert_not_called()
 
     async def test_refresh_forces_new_lookup(self):
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=[installed("kimi", "2.8.1")])), \
-                patch("agents_status.app.latest_versions", return_value=({"kimi": "2.8.1"}, [])) as lookup:
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=[installed("kimi", "2.8.1")])), \
+                patch("agentup.app.latest_versions", return_value=({"kimi": "2.8.1"}, [])) as lookup:
+            app = AgentUpApp()
             async with app.run_test() as pilot:
                 await pilot.pause()
                 await app.workers.wait_for_complete()

@@ -75,9 +75,9 @@ jobs:
             docker run --rm -v "$PWD/release:/release:ro" \
               "rockylinux:$version" bash -ec '
                 dnf install -y unzip
-                unzip -q /release/agents-status-*.zip -d /tmp/smoke
-                /tmp/smoke/agents-status/agents-status --version
-                /tmp/smoke/agents-status/agents-status --self-check
+                unzip -q /release/agentup-*.zip -d /tmp/smoke
+                /tmp/smoke/agentup/agentup --version
+                /tmp/smoke/agentup/agentup --self-check
               '
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -113,6 +113,6 @@ jobs:
         run: |
           test -n "$GH_TOKEN" || { echo 'RELEASE_TOKEN secret required'; exit 1; }
           python3 packaging/prepare_distribution.py
-          gh release create "$RELEASE_TAG" --repo workingdad365/agents-status-releases --draft --title "agents-status $RELEASE_TAG" --notes "설치 파일과 SHA256SUMS. 소스 저장소는 비공개로 유지됩니다."
-          gh release upload "$RELEASE_TAG" --repo workingdad365/agents-status-releases release/*.zip release/SHA256SUMS install.sh install.ps1
-          gh release edit "$RELEASE_TAG" --repo workingdad365/agents-status-releases --draft=false --latest
+          gh release create "$RELEASE_TAG" --repo workingdad365/agentup-releases --draft --title "agentup $RELEASE_TAG" --notes "설치 파일과 SHA256SUMS. 소스 저장소는 비공개로 유지됩니다."
+          gh release upload "$RELEASE_TAG" --repo workingdad365/agentup-releases release/*.zip release/SHA256SUMS install.sh install.ps1
+          gh release edit "$RELEASE_TAG" --repo workingdad365/agentup-releases --draft=false --latest

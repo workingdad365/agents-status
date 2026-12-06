@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock, patch
 
 from textual.widgets import Button
 
-from agents_status.app import AgentsStatusApp
-from agents_status.core import AGENTS, AgentStatus, StatusKind
-from agents_status.defaults import apply_defaults
+from agentup.app import AgentUpApp
+from agentup.core import AGENTS, AgentStatus, StatusKind
+from agentup.defaults import apply_defaults
 
 
 def statuses(kind=StatusKind.INSTALLED):
@@ -92,10 +92,10 @@ class DefaultsTests(unittest.TestCase):
 class DefaultsButtonTests(unittest.IsolatedAsyncioTestCase):
     async def test_button_applies_all_statuses_and_respects_busy(self):
         items = statuses()
-        with patch("agents_status.app.scan_agents", AsyncMock(return_value=items)), \
-                patch("agents_status.app.latest_versions", return_value=({}, [])), \
-                patch("agents_status.app.apply_defaults", return_value=[]) as apply:
-            app = AgentsStatusApp()
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=items)), \
+                patch("agentup.app.latest_versions", return_value=({}, [])), \
+                patch("agentup.app.apply_defaults", return_value=[]) as apply:
+            app = AgentUpApp()
             async with app.run_test(size=(120, 30)) as pilot:
                 # pause는 작업 완료를 보장하지 않으므로 초기 조회를 명시적으로 기다림.
                 await app.workers.wait_for_complete()

@@ -1,0 +1,48 @@
+"""사용자 설정 디렉터리 위치와 이전 이름(agents-status) 설정의 이전."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+
+APP_NAME = "agentup"
+LEGACY_NAME = "agents-status"
+
+
+def _config_base() -> Path:
+    if sys.platform == "win32":
+        return Path(os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming")))
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support"
+    return Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+
+
+def config_dir() -> Path:
+    """앱 업데이트와 독립적인 사용자 설정 디렉터리를 반환함."""
+    return _config_base() / APP_NAME
+
+
+def legacy_config_dir() -> Path:
+    return _config_base() / LEGACY_NAME
+
+
+def migrate_legacy_config() -> Path | None:
+    """새 설정 디렉터리가 없을 때만 이전 설정 디렉터리를 복사하고 복사한 위치를 반환함.
+
+    이전 디렉터리는 롤백에 대비해 보존함. 복사 도중 실패하면 새 디렉터리를 만들지 않음.
+    """
+    target = config_dir()
+    legacy = legacy_config_dir()
+    if target.exists() or target.is_symlink() or legacy.is_symlink() or not legacy.is_dir():
+        return None
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{APP_NAME}-migrate-", dir=target.parent))
+    try:
+        copied = staging / APP_NAME
+        shutil.copytree(legacy, copied, symlinks=True)
+        os.replace(copied, target)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return target
