@@ -2,6 +2,8 @@
 
 [English](README.md) | **한국어**
 
+![agentup 실행 화면](docs/images/screenshot-ko.png)
+
 AI 코딩 에이전트의 설치 상태·버전·LLM 프로바이더를 확인하고, 설치·업데이트·삭제와 글로벌 지침 동기화를 수행하는 터미널 앱.
 
 ## 설치

@@ -2,6 +2,8 @@
 
 **English** | [한국어](README.ko.md)
 
+![agentup screenshot](docs/images/screenshot-en.png)
+
 A terminal app that shows the install status, version and LLM provider of AI coding agents, and installs, updates and deletes them and syncs global instructions to them.
 
 ## Installation
