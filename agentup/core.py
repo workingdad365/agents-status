@@ -1470,6 +1470,11 @@ def uninstall_plan(status: AgentStatus, *, home: Path | None = None) -> tuple[Un
         if status.spec.key == "cline":
             # 패키지의 실행 파일로 동작하는 hub 데몬을 먼저 종료함. Windows에서는 실행 중인 파일이 잠겨 삭제가 실패함.
             prepare = UpdateCommand((str(executable), "hub", "stop"), "cline hub stop")
+        if status.spec.key == "opencode":
+            # 설치, 업데이트 때 만든 Desktop 연결 링크가 패키지를 가리키면 끊어진 링크로 남지 않게 함께 삭제함.
+            link = _desktop_opencode_link(Path.home() if home is None else home)
+            if link.is_symlink() and link.resolve() == _shim_target(executable):
+                shims = (*shims, link)
         return UninstallPlan(command, paths=shims, prepare=prepare), ""
     if shims and (package := _bun_shim_package(executable)) and package[0] in names:
         # 패키지는 이미 지워지고 shim만 남은 경우(bun remove --global 이후).
@@ -2008,6 +2013,50 @@ async def run_uninstall(
         for note in notes:
             on_output(note)
     return CommandResult(0, tr("Uninstall completed.", "삭제를 완료했습니다."))
+
+
+def _is_wsl() -> bool:
+    return sys.platform == "linux" and "microsoft" in platform.release().lower()
+
+
+def _desktop_opencode_link(base: Path) -> Path:
+    """OpenCode Desktop의 WSL 서버 추가가 설치 여부를 확인하는 고정 경로."""
+    return base / ".opencode/bin/opencode"
+
+
+def link_opencode_for_desktop(*, home: Path | None = None, path: str | None = None) -> Path | None:
+    """WSL에서 패키지 관리자로 설치한 OpenCode를 Desktop이 확인하는 경로에 심볼릭 링크로 연결함.
+
+    공식 설치 파일이 있거나 연결할 네이티브 실행 파일이 없으면 건너뜀. 새로 연결한 대상을 반환함.
+    """
+    if not _is_wsl():
+        return None
+    link = _desktop_opencode_link(Path.home() if home is None else home)
+    if link.exists() and not link.is_symlink():
+        return None
+    # 링크 디렉터리가 PATH에 먼저 있으면 기존 링크를 다시 찾으므로 검색 대상에서 제외함.
+    search_path = os.environ.get("PATH", os.defpath) if path is None else path
+    directories = [entry for entry in search_path.split(os.pathsep)
+                   if entry and Path(entry).resolve() != link.parent.resolve()]
+    found = _which("opencode", path=os.pathsep.join(directories))
+    if found is None:
+        return None
+    target = Path(found)
+    # Desktop은 로그인 셸(sh -lc)로 실행하여 nvm의 node가 PATH에 없을 수 있으므로 네이티브 실행 파일만 연결함.
+    if not _is_native_binary(target.resolve(), _UNIX_MAGIC):
+        return None
+    if link.is_symlink() and Path(os.readlink(link)) == target:
+        return None
+    link.parent.mkdir(parents=True, exist_ok=True)
+    temporary = link.with_name(f".{link.name}.{os.getpid()}.tmp")
+    temporary.unlink(missing_ok=True)
+    temporary.symlink_to(target)
+    try:
+        os.replace(temporary, link)
+    except OSError:
+        temporary.unlink(missing_ok=True)
+        raise
+    return target
 
 
 def _unknown_update_method(name: str, path: Path, methods: str) -> str:

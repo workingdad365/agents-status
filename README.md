@@ -217,6 +217,8 @@ Pressing a sync button applies the instructions immediately. **If you wrote your
 
 Hermes prefers `HERMES_HOME`, and its default path on Windows is `%LOCALAPPDATA%\hermes`. Crush respects `CRUSH_GLOBAL_CONFIG`, `CRUSH_GLOBAL_DATA` and the XDG path settings.
 
+On WSL, after OpenCode is installed or updated through a package manager such as npm, `~/.opencode/bin/opencode` is linked to the installed executable, because the "Add WSL server" setting of OpenCode Desktop only checks that path. An official install already at that path is left as is, and the link is removed together when OpenCode is deleted.
+
 Kimi Code, Qwen Code and Qoder CLI use their official install scripts and are updated with `kimi upgrade --yes`, `qwen update` and `qodercli update` respectively. When an npm/Bun/Homebrew install is detected, that package manager is used to update and delete. Settings and instructions paths respect `KIMI_CODE_HOME`, `QWEN_HOME` and `QODER_CONFIG_DIR` respectively. Qoder's provider is read from the provider prefix of `model.name` in `settings.json`, and the default service model is shown as `qoder`.
 
 Grok Build, Droid, Kiro CLI, Goose, MiMo Code, Prime Agent and jcode are installed with their official install scripts, and Ante with its official install script on Linux/macOS (WSL on Windows). CodeBuddy Code and Cline CLI are installed as npm packages as officially documented. Mistral Vibe uses the official install script on Linux/macOS and `uv tool install --python 3.14 mistral-vibe` on Windows.

@@ -32,7 +32,8 @@ from .self_update import (
 )
 from .core import (
     AGENTS, AgentSpec, AgentStatus, StatusKind, UpdateCommand, UninstallPlan, config_paths,
-    install_command, scan_agents, run_uninstall, run_update, uninstall_plan, update_command, version_failed,
+    install_command, link_opencode_for_desktop, scan_agents, run_uninstall, run_update, uninstall_plan,
+    update_command, version_failed,
 )
 from .instructions import (
     bundled_instructions_path, default_instructions_path, instructions_fingerprint,
@@ -1093,11 +1094,26 @@ class AgentUpApp(App[None]):
             message = tr(f"{english.capitalize()} completed.", f"{korean}를 완료했습니다.")
             self.notify(message, title=status.spec.name)
             log.write(f"[green]{message}[/green]")
+            if status.spec.key == "opencode":
+                await self._link_opencode_for_desktop()
         else:
             message = tr(f"{english.capitalize()} failed (exit code {result.returncode})", f"{korean} 실패(종료 코드 {result.returncode})")
             self.notify(message, title=status.spec.name, severity="error")
             log.write(f"[red]{message}[/red]")
         return result.returncode == 0
+
+    async def _link_opencode_for_desktop(self) -> None:
+        """OpenCode Desktop의 WSL 서버 추가가 설치본을 인식하도록 연결함. 실패해도 업데이트 결과는 유지함."""
+        log = self.query_one("#log", RichLog)
+        try:
+            target = await asyncio.to_thread(link_opencode_for_desktop)
+        except OSError as error:
+            log.write(Text(tr(f"Failed to link OpenCode for OpenCode Desktop: {error}",
+                              f"OpenCode Desktop 연결 링크 생성 실패: {error}")))
+            return
+        if target is not None:
+            log.write(Text(tr(f"Linked for OpenCode Desktop: ~/.opencode/bin/opencode -> {target}",
+                              f"OpenCode Desktop 연결: ~/.opencode/bin/opencode -> {target}")))
 
 
 def main() -> None:

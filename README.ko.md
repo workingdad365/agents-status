@@ -217,6 +217,8 @@ agentup --instructions C:\path\to\GLOBAL_INSTRUCTIONS.md
 
 Hermes는 `HERMES_HOME`을 우선하며 Windows 기본 경로는 `%LOCALAPPDATA%\hermes`. Crush는 `CRUSH_GLOBAL_CONFIG`·`CRUSH_GLOBAL_DATA`와 XDG 경로 설정을 반영함.
 
+WSL에서 npm 등 패키지 관리자로 OpenCode를 설치하거나 업데이트하면 설치된 실행 파일을 `~/.opencode/bin/opencode`에 심볼릭 링크로 연결함. OpenCode Desktop의 WSL 서버 추가가 이 경로만 확인하기 때문임. 이 경로에 공식 설치본이 있으면 그대로 두고, OpenCode 삭제 시 연결 링크도 함께 삭제함.
+
 Kimi Code·Qwen Code·Qoder CLI는 공식 설치 스크립트를 사용하며 각각 `kimi upgrade --yes`, `qwen update`, `qodercli update`로 갱신함. npm/Bun/Homebrew 설치가 확인되면 해당 패키지 관리자로 갱신·삭제함. 설정과 지침 경로는 각각 `KIMI_CODE_HOME`, `QWEN_HOME`, `QODER_CONFIG_DIR`을 반영함. Qoder의 프로바이더는 `settings.json`의 `model.name`에서 제공자 접두사를 읽으며, 기본 서비스 모델은 `qoder`로 표시함.
 
 Grok Build, Droid, Kiro CLI, Goose, MiMo Code, Prime Agent, jcode는 공식 설치 스크립트로 설치하고, Ante는 Linux/macOS(Windows는 WSL)에서 공식 설치 스크립트로 설치함. CodeBuddy Code와 Cline CLI는 공식 안내에 따라 npm 패키지로 설치함. Mistral Vibe는 Linux/macOS에서 공식 설치 스크립트를, Windows에서는 `uv tool install --python 3.14 mistral-vibe`를 사용함.
