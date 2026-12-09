@@ -7,6 +7,7 @@ from textual.geometry import Offset
 from textual.selection import Selection
 from textual.widgets import Static
 
+import tests  # noqa: F401  -s tests 실행에서도 공통 테스트 환경(오프라인, 한국어) 적용
 from agentup.app import AgentTable, AgentUpApp, SelectableRichLog
 from agentup.browser import RELEASE_PAGES, open_release_page
 from agentup.core import AGENTS, AgentStatus, StatusKind

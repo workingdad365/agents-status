@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 import urllib.error
 import zipfile
 
+import tests  # noqa: F401  -s tests 실행에서도 공통 테스트 환경(오프라인, 한국어) 적용
 from agentup import self_update as update
 
 

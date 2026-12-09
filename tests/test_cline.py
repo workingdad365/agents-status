@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import tests  # noqa: F401  -s tests 실행에서도 공통 테스트 환경(오프라인, 한국어) 적용
 from agentup.browser import RELEASE_PAGES
 from agentup.core import (
     AGENTS, AgentStatus, StatusKind, config_paths, install_command, uninstall_plan, update_command,

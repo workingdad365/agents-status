@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 from textual.widgets import Button
 
+import tests  # noqa: F401  -s tests 실행에서도 공통 테스트 환경(오프라인, 한국어) 적용
 from agentup.app import AgentUpApp
 from agentup.core import AGENTS, AgentStatus, StatusKind
 from agentup.defaults import apply_defaults

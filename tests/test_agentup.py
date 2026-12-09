@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, patch
 from rich.text import Text
 from textual.widgets import Button, DataTable, RichLog
 
+import tests  # noqa: F401  -s tests 실행에서도 공통 테스트 환경(오프라인, 한국어) 적용
 from agentup.app import AgentUpApp, ConfirmDelete, ConfirmQuit, ConfirmUpdate, platform_name
 from agentup.core import (
     AGENTS, AgentStatus, CommandResult, StatusKind, UninstallPlan, UpdateCommand,
