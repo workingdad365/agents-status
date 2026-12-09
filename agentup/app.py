@@ -472,9 +472,16 @@ class AgentUpApp(App[None]):
         else:
             text = ""
         self.query_one("#self-update-status", Label).update(text)
-        self.query_one("#self-update", Button).label = (
-            tr("Update App", "앱 업데이트") if release is not None else tr("Check for App Update", "앱 업데이트 확인")
+        self._set_button_label(
+            self.query_one("#self-update", Button),
+            tr("Update App", "앱 업데이트") if release is not None else tr("Check for App Update", "앱 업데이트 확인"),
         )
+
+    @staticmethod
+    def _set_button_label(button: Button, label: str) -> None:
+        """Button.label 변경은 다시 그리기만 하므로 width: auto 너비를 새 문구 기준으로 다시 계산함."""
+        button.label = label
+        button.refresh(layout=True)
 
     def _apply_language(self) -> None:
         """현재 언어로 화면 문구와 단축키 설명을 다시 표시함. 로그는 기존 내용을 유지함."""
@@ -482,9 +489,9 @@ class AgentUpApp(App[None]):
         self._apply_bindings()
         self.refresh_bindings()
         for button_id, label in self._action_labels().items():
-            self.query_one(f"#{button_id}", Button).label = label
+            self._set_button_label(self.query_one(f"#{button_id}", Button), label)
         language_button = self.query_one("#language", Button)
-        language_button.label = tr("한국어", "English")
+        self._set_button_label(language_button, tr("한국어", "English"))
         language_button.tooltip = self._language_tooltip()
         checkbox = self.query_one("#overwrite-instructions", Checkbox)
         checkbox.label = self._overwrite_label()

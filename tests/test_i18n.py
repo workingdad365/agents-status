@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import AsyncMock, patch
 
+from rich.cells import cell_len
 from textual.widgets import Button, Checkbox, DataTable
 
 from agentup.app import AgentUpApp
@@ -140,6 +141,23 @@ class EnglishAppTests(SettingsIsolation, unittest.IsolatedAsyncioTestCase):
                 await pilot.pause()
                 self.assertEqual(set(app._bindings.key_to_bindings), before)
                 self.assertIn("ctrl+q", before)
+
+    async def test_button_widths_follow_label_after_switch(self):
+        with patch("agentup.app.scan_agents", AsyncMock(return_value=statuses())):
+            app = AgentUpApp()
+            async with app.run_test(size=(160, 40)) as pilot:
+                await app.workers.wait_for_complete()
+                await pilot.pause()
+                for expected in ("ko", "en"):
+                    app.action_toggle_language()
+                    await app.workers.wait_for_complete()
+                    await pilot.pause()
+                    self.assertEqual(language(), expected)
+                    for button in app.query(Button):
+                        if button.id == "update":
+                            continue
+                        self.assertEqual(button.size.width, cell_len(str(button.label)) + 2,
+                                         f"{button.id}: {button.label}")
 
     async def test_switch_is_ignored_while_busy(self):
         with patch("agentup.app.scan_agents", AsyncMock(return_value=statuses())):
