@@ -133,13 +133,13 @@ The latest version is checked on GitHub every time the app starts, and the resul
 
 If the version command fails or does not respond, `Lookup failed` is shown.
 
-Latest versions are looked up in parallel from the npm registry (dist-tags), GitHub releases (Hermes, Goose, Ante, Prime Agent, jcode), PyPI (Mistral Vibe), the Antigravity and Kiro CLI update manifests, and the Grok Build channel version file. For Claude, if `autoUpdatesChannel` in `~/.claude/settings.json` is `stable`, the stable release is used for comparison; for OpenCode, the package matching the installed major version is used. Grok Build is compared with the `[cli] channel` (default `stable`) in `~/.grok/config.toml`. Results are cached for one hour and looked up again on `R` refresh. Corporate TLS inspection environments use the same certificate settings as the app update check.
+Latest versions are looked up in parallel from the npm registry (dist-tags), GitHub releases (Hermes, Goose, Ante, Prime Agent, jcode), PyPI (Mistral Vibe), the Antigravity and Kiro CLI update manifests, and the Grok Build and Ori channel version files. For Claude, if `autoUpdatesChannel` in `~/.claude/settings.json` is `stable`, the stable release is used for comparison; for OpenCode, the package matching the installed major version is used. Grok Build is compared with the `[cli] channel` (default `stable`) in `~/.grok/config.toml`, and Ori follows `ORI_CHANNEL`, `~/.ori/config.json` (`channel` / `earlyAccess`), or the installed `-alpha` version (default `stable`). Results are cached for one hour and looked up again on `R` refresh. Corporate TLS inspection environments use the same certificate settings as the app update check.
 
 If the installed version is older than the latest, the status column shows `Update available` in magenta. If the latest version lookup fails, `Check failed` is shown and only individual updates are allowed. If a version is still older than the latest after an update, the log says so. To turn off network lookups, set the `AGENTUP_OFFLINE=1` environment variable.
 
 ## Supported agents
 
-Claude, Codex CLI, Command Code, Copilot CLI, OpenCode, Kilo, OMP, Pi, Pi-Bolt, Antigravity, Crush, Hermes, OpenClaw, Kimi Code, Qwen Code, Qoder CLI, Grok Build, Droid, Kiro CLI, Goose, Mistral Vibe, CodeBuddy Code, MiMo Code, Ante, Prime Agent, jcode, Cline CLI.
+Claude, Codex CLI, Command Code, Copilot CLI, OpenCode, Kilo, OMP, Pi, Pi-Bolt, Antigravity, Crush, Hermes, OpenClaw, Kimi Code, Qwen Code, Qoder CLI, Grok Build, Droid, Kiro CLI, Goose, Mistral Vibe, CodeBuddy Code, MiMo Code, Ante, Prime Agent, jcode, Cline CLI, Ori.
 
 Each agent's official install and update commands, or the package manager it was installed with, are used. If the install method cannot be determined, the reason is shown instead of changing anything automatically. Some agents need separate tools such as npm to run or install.
 
@@ -214,6 +214,7 @@ Pressing a sync button applies the instructions immediately. **If you wrote your
 | Prime Agent | `~/.prime/agent/AGENTS.md` | Overwrite |
 | jcode | `~/.jcode/prompt-overlay.md` | Overwrite |
 | Cline CLI | `~/.cline/rules/AGENTS.md` | Overwrite |
+| Ori | Not supported (skipped) | - |
 
 Hermes prefers `HERMES_HOME`, and its default path on Windows is `%LOCALAPPDATA%\hermes`. Crush respects `CRUSH_GLOBAL_CONFIG`, `CRUSH_GLOBAL_DATA` and the XDG path settings.
 
@@ -221,7 +222,7 @@ On WSL, after OpenCode is installed or updated through a package manager such as
 
 Kimi Code, Qwen Code and Qoder CLI use their official install scripts and are updated with `kimi upgrade --yes`, `qwen update` and `qodercli update` respectively. When an npm/Bun/Homebrew install is detected, that package manager is used to update and delete. Settings and instructions paths respect `KIMI_CODE_HOME`, `QWEN_HOME` and `QODER_CONFIG_DIR` respectively. Qoder's provider is read from the provider prefix of `model.name` in `settings.json`, and the default service model is shown as `qoder`.
 
-Grok Build, Droid, Kiro CLI, Goose, MiMo Code, Prime Agent and jcode are installed with their official install scripts, and Ante with its official install script on Linux/macOS (WSL on Windows). CodeBuddy Code and Cline CLI are installed as npm packages as officially documented. Mistral Vibe uses the official install script on Linux/macOS and `uv tool install --python 3.14 mistral-vibe` on Windows.
+Grok Build, Droid, Kiro CLI, Goose, MiMo Code, Prime Agent, jcode and Ori are installed with their official install scripts, and Ante with its official install script on Linux/macOS (WSL on Windows). CodeBuddy Code and Cline CLI are installed as npm packages as officially documented. Mistral Vibe uses the official install script on Linux/macOS and `uv tool install --python 3.14 mistral-vibe` on Windows.
 
 | Agent | Update | Settings/instructions path override | Provider shown |
 |---|---|---|---|
@@ -236,6 +237,7 @@ Grok Build, Droid, Kiro CLI, Goose, MiMo Code, Prime Agent and jcode are install
 | Prime Agent | `prime-agent update` on Unix; the official PowerShell script is rerun for official Windows installs | `PRIME_AGENT_CODING_AGENT_DIR` | `PRIME_AGENT_MODEL_PROVIDER`, `defaultProvider` in `settings.json`, then `auth.json` |
 | jcode | `jcode update` | `JCODE_HOME` | `JCODE_PROVIDER`, `default_provider` in `config.toml`, `default_model` prefix, then stored credential files |
 | Cline CLI | Updated with the existing npm/Bun/Homebrew; `cline update` if undetermined | `CLINE_DIR`, `CLINE_DATA_DIR` | `lastUsedProvider` in `data/settings/providers.json`, otherwise guessed from configured providers |
+| Ori | `ori update` | `ORI_STATE_DIR` (state directory when deleting settings) | `openrouter`, or `openrouter (endpoint/region)` when a custom endpoint or non-global region is configured |
 
 When an npm/Bun/Homebrew install is detected, it is updated and deleted with that package manager, as with Kimi Code, Qwen Code and Qoder CLI. Goose and jcode's built-in updates overwrite or duplicate Homebrew installs, so Homebrew installs use `brew upgrade`. Prime Agent's built-in update on Windows requires Git Bash at a fixed path, so official Windows installs rerun the official PowerShell script while keeping the existing `PRIME_AGENT_RUST_PREFIX`. The official Kiro CLI script asks before replacing an existing install, so `--force` is added when updating user installs (`~/.local/bin/kiro-cli`). The Goose install script runs with `CONFIGURE=false` so that the interactive `goose configure` does not start. Vibe's `vibe update` needs terminal confirmation, so it is updated directly with uv. Cline CLI's built-in update can remove the executable when it fails, so package installs are updated directly with the existing package manager and install path. Platform-specific executables come from optional dependencies and postinstall scripts, so npm updates add `--include=optional` and the options that allow scripts. The Cline settings directory (`~/.cline`) is shared with other Cline apps such as the Cline IDE extension, so deleting settings affects them as well. MiMo Code extracts its bundled libraries to the temporary directory on every run and leaves them there, so the version lookup runs with a dedicated temporary directory that is deleted afterwards.
 
@@ -253,6 +255,7 @@ Deleting an official install removes the following. Unless you choose to delete 
 - **Prime Agent:** stops the daemon with `prime-agent shutdown --force` before deleting, then deletes the `<prefix>/bin/prime-agent` launcher (including `.cmd` on Windows), `<prefix>/share/prime-agent` and the rollback/lock files. `~/.prime/config.json` outside `~/.prime/agent` is kept
 - **jcode:** stops the background server with `jcode server stop --force` before deleting, then deletes the launcher (`~/.local/bin/jcode`, or `%LOCALAPPDATA%\jcode\bin` on Windows) and the `builds` directory
 - **Cline CLI:** stops the hub daemon with `cline hub stop` before deleting, then deletes it with the package manager
+- **Ori:** deletes the standalone executable (`~/.local/bin/ori` or `$ORI_INSTALL_DIR/ori`, plus its `.old` backup or launcher symlink when present) without removing the shared `~/.local/bin` directory. Homebrew installs are removed with `brew uninstall`
 
 On Windows, Qwen Code's official install / built-in update command runs in Windows PowerShell 5.1, and the child process's `PSModulePath` is limited to that shell's default module path. This prevents `ExtractToDirectory` errors caused by inheriting the PowerShell 7 archive module. Updating a standalone install looks up the latest version in the npm registry and passes the version and the existing install path to the official installer. This avoids the built-in updater waiting to replace files after it exits, and keeps the settings and the user PATH.
 

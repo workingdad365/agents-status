@@ -98,6 +98,35 @@ def _agy_platform() -> str | None:
     return f"{system}_{machine}" if system and machine else None
 
 
+def _ori_channel(status: AgentStatus, home: Path) -> str:
+    """Ori 업데이트 채널 결정(ORI_CHANNEL, config.json, earlyAccess, 설치 버전 순)."""
+    if (channel := os.environ.get("ORI_CHANNEL", "").strip()) in ("stable", "alpha"):
+        return channel
+    config: dict = {}
+    try:
+        loaded = json.loads((home / ".ori/config.json").read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            config = loaded
+    except (OSError, UnicodeError, ValueError):
+        pass
+    config_env = config.get("env") if isinstance(config.get("env"), dict) else {}
+    for candidate in (config_env.get("ORI_CHANNEL"), config.get("channel")):
+        if isinstance(candidate, str) and (value := candidate.strip()) in ("stable", "alpha"):
+            return value
+    early_access = config.get("earlyAccess")
+    if isinstance(early_access, bool):
+        if early_access:
+            return "alpha"
+    elif isinstance(early_access, (int, float)) and early_access != 0:
+        return "alpha"
+    elif isinstance(early_access, str) and early_access.strip().lower() not in ("", "0", "false"):
+        return "alpha"
+    installed = parse_version("ori", status.version)
+    if installed and "-alpha" in installed:
+        return "alpha"
+    return "stable"
+
+
 def release_source(status: AgentStatus, *, home: Path | None = None) -> ReleaseSource | None:
     """에이전트의 자체 업데이트 명령이 설치하는 릴리스 출처."""
     key = status.spec.key
@@ -117,6 +146,9 @@ def release_source(status: AgentStatus, *, home: Path | None = None) -> ReleaseS
         cli = config.get("cli")
         channel = cli.get("channel") if isinstance(cli, dict) else None
         return ReleaseSource("grok", channel if channel in ("alpha", "enterprise") else "stable")
+    if key == "ori":
+        base = Path(os.environ.get("HOME", Path.home())) if home is None else home
+        return ReleaseSource("ori", _ori_channel(status, base))
     if key == "kiro":
         # 공식 설치 스크립트와 같은 stable 채널 매니페스트를 조회함.
         return ReleaseSource("kiro", "stable")
@@ -150,6 +182,10 @@ def _source_url(source: ReleaseSource) -> str:
         return f"https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/{source.name}.json"
     if source.kind == "grok":
         return f"https://x.ai/cli/{source.name}"
+    if source.kind == "ori":
+        if source.name == "alpha":
+            return "https://raw.githubusercontent.com/OpenRouterLabs/ori-releases/main/version-alpha"
+        return "https://openrouter.ai/labs/ori/version"
     if source.kind == "pypi":
         return f"https://pypi.org/pypi/{urllib.parse.quote(source.name)}/json"
     if source.kind == "kiro":
@@ -190,7 +226,7 @@ def _fetch_text(url: str) -> str:
 
 def fetch_latest(source: ReleaseSource) -> str:
     """출처에서 최신 안정 버전을 조회함. 실패 시 LatestError 발생."""
-    if source.kind == "grok":
+    if source.kind in ("grok", "ori"):
         value = _fetch_text(_source_url(source))
         if _identifiers(value) is None or value.startswith("v"):
             raise LatestError(tr(f"{source.name}: invalid version format ({value!r})", f"{source.name}: 버전 형식 오류 ({value!r})"))

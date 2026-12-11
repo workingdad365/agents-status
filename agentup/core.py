@@ -704,6 +704,36 @@ def _cline(home: Path, env: Mapping[str, str]) -> str:
     return "unknown"
 
 
+def _ori(home: Path, env: Mapping[str, str]) -> str:
+    """Ori는 OpenRouter 전용이며, 사용자 정의 엔드포인트나 리전이 지정되면 함께 표시함."""
+    config: dict = {}
+    if text := _read(home / ".ori/config.json"):
+        try:
+            loaded = json.loads(text)
+            if isinstance(loaded, dict):
+                config = loaded
+        except json.JSONDecodeError:
+            pass
+    config_env = config.get("env") if isinstance(config.get("env"), dict) else {}
+    for candidate in (
+        env.get("ORI_OPENROUTER_BASE_URL"),
+        env.get("ORI_OPENROUTER_ENDPOINT"),
+        config_env.get("ORI_OPENROUTER_BASE_URL"),
+        config_env.get("ORI_OPENROUTER_ENDPOINT"),
+        config.get("endpoint"),
+    ):
+        if isinstance(candidate, str) and candidate.strip():
+            return f"openrouter ({candidate.strip()})"
+    for candidate in (
+        env.get("ORI_OPENROUTER_REGION"),
+        config_env.get("ORI_OPENROUTER_REGION"),
+        config.get("region"),
+    ):
+        if isinstance(candidate, str) and (region := candidate.strip().lower()) in ("global", "us", "eu"):
+            return f"openrouter ({region})" if region != "global" else "openrouter"
+    return "openrouter"
+
+
 AGENTS: tuple[AgentSpec, ...] = (
     AgentSpec("claude", "Claude", ("claude",), ".claude", _claude, update_args=("update",)),
     AgentSpec("codex", "Codex CLI", ("codex",), ".codex", _codex),
@@ -735,6 +765,7 @@ AGENTS: tuple[AgentSpec, ...] = (
     AgentSpec("prime-agent", "Prime Agent", ("prime-agent",), ".prime/agent", _prime_agent, update_args=("update",)),
     AgentSpec("jcode", "jcode", ("jcode",), ".jcode", _jcode, update_args=("update",)),
     AgentSpec("cline", "Cline CLI", ("cline",), ".cline", _cline, update_args=("update",)),
+    AgentSpec("ori", "Ori", ("ori",), ".ori", _ori, version_args=("--version", "--human"), update_args=("update",)),
 )
 
 
@@ -766,8 +797,17 @@ _TERMINAL_ESCAPE = re.compile(
 )
 
 
-def _version(executable: Path, args: Sequence[str], cwd: Path | str | None = None, *, private_temp: bool = False) -> str:
+def _version(
+    executable: Path,
+    args: Sequence[str],
+    cwd: Path | str | None = None,
+    *,
+    private_temp: bool = False,
+    extra_env: Mapping[str, str] | None = None,
+) -> str:
     environment = {**os.environ, "NO_COLOR": "1", "PYTHONIOENCODING": "utf-8"}
+    if extra_env:
+        environment.update(extra_env)
     temporary = tempfile.TemporaryDirectory(prefix="agentup-", ignore_cleanup_errors=True) if private_temp else None
     if temporary is not None:
         # MiMo Code(Bun 단일 실행 파일)는 실행할 때마다 내장 네이티브 라이브러리를 임시 디렉터리에 풀고 지우지
@@ -865,6 +905,12 @@ def _installer_candidates(key: str, home: Path, env: Mapping[str, str]) -> tuple
             items.append(_agent_home(home, env, "jcode") / "bin" / f"jcode{suffix}")
         items.append((local / "jcode/bin/jcode.exe") if windows else (home / ".local/bin/jcode"))
         return tuple(dict.fromkeys(items))
+    if key == "ori":
+        items = []
+        if custom := env.get("ORI_INSTALL_DIR", "").strip():
+            items.append(Path(custom) / f"ori{suffix}")
+        items.append(home / ".local/bin" / f"ori{suffix}")
+        return tuple(dict.fromkeys(items))
     return ()
 
 
@@ -943,7 +989,12 @@ def scan_agent(
             if (resolved.name == "pi-bolt.exe" and launcher.is_file()
                     and _json_string(resolved.parent.parent / "package.json", "name") == "pi-bolt"):
                 version_executable = launcher
-        options = {"private_temp": True} if spec.key == "mimo" else {}
+        options: dict[str, object] = {}
+        if spec.key == "mimo":
+            options["private_temp"] = True
+        elif spec.key == "ori":
+            # 버전 조회 중 백그라운드 업데이트 확인을 생략함.
+            options["extra_env"] = {"ORI_NO_UPDATE_CHECK": "1"}
         version = _version(version_executable, spec.version_args, base if cwd is None else cwd, **options)
         return AgentStatus(spec, StatusKind.INSTALLED, executable, version, provider)
     if config_root.is_dir():
@@ -1274,6 +1325,7 @@ _INSTALL_SCRIPTS = {
     "prime-agent": ("https://app.primeintellect.ai/prime-agent/install.sh",
                     "https://app.primeintellect.ai/prime-agent/install.ps1"),
     "jcode": ("https://jcode.sh/install", "https://jcode.sh/install.ps1"),
+    "ori": ("https://openrouter.ai/labs/ori/install.sh", "https://openrouter.ai/labs/ori/install.ps1"),
 }
 # 설치 스크립트를 실행할 셸 명령. Goose는 설치 후 대화형 goose configure를 실행하지 않도록 함.
 _UNIX_INSTALL_SHELLS = {"droid": "sh", "goose": "CONFIGURE=false bash", "prime-agent": "sh"}
@@ -1418,6 +1470,10 @@ def config_paths(spec: AgentSpec, *, home: Path | None = None) -> tuple[Path, ..
             paths.append(Path(os.environ.get("XDG_DATA_HOME") or str(base / ".local/share")) / "kiro-cli")
     if spec.key == "cline" and os.environ.get("CLINE_DATA_DIR"):
         paths.append(_cline_data_dir(base, os.environ))
+    if spec.key == "ori" and (state := os.environ.get("ORI_STATE_DIR", "").strip()):
+        state_path = (base / state[2:] if state != "~" else base) if state == "~" or state.startswith(("~/", "~\\")) else Path(state)
+        if not state_path.resolve().is_relative_to(paths[0].resolve()):
+            paths.append(state_path)
     if spec.key == "codebuddy":
         paths.append(local / "codebuddy/Data" if sys.platform == "win32"
                      else Path(os.environ.get("XDG_DATA_HOME") or str(base / ".local/share")) / "codebuddy")
@@ -1674,6 +1730,16 @@ def uninstall_plan(status: AgentStatus, *, home: Path | None = None) -> tuple[Un
             return UninstallPlan(paths=(root,)), ""
         if location.parent in installed:
             return UninstallPlan(paths=(executable,)), ""
+    if status.spec.key == "ori" and executable.stem.lower() == "ori" and "node_modules" not in resolved.parts:
+        if _is_native_binary(resolved, _PE_MAGIC + _UNIX_MAGIC):
+            if not executable.is_symlink() and location.parent in installed:
+                stale = executable.with_name(executable.name + ".old")
+                paths = (executable, stale) if stale.is_file() else (executable,)
+                return UninstallPlan(paths=paths), ""
+            if executable.is_symlink() and resolved.parent in installed:
+                stale = resolved.with_name(resolved.name + ".old")
+                paths = (executable, resolved, stale) if stale.is_file() else (executable, resolved)
+                return UninstallPlan(paths=paths), ""
     if status.spec.key == "pi" and (managed := _pi_managed_install(executable, resolved)):
         # 공식 설치 스크립트의 Uninstall Pi와 같이 진입점 링크·런처·install 루트만 삭제하고, bin에 Pi가
         # 내려받은 fd 등 도구와 설정·세션은 보존함.
@@ -2068,7 +2134,7 @@ def update_command(status: AgentStatus, *, home: Path | None = None) -> tuple[Up
     if not status.executable:
         return None, tr("Cannot update because the executable is missing.", "실행 파일이 없어 업데이트할 수 없습니다.")
     spec = status.spec
-    if spec.key in ("kimi", "qwen", "qoder", "droid", "kiro", "goose", "vibe", "codebuddy", "mimo", "ante", "prime-agent", "jcode"):
+    if spec.key in ("kimi", "qwen", "qoder", "droid", "kiro", "goose", "vibe", "codebuddy", "mimo", "ante", "prime-agent", "jcode", "ori"):
         # npm/Bun/Homebrew 설치본은 해당 패키지 관리자로 갱신함. Goose/jcode 자체 업데이트는 Homebrew 설치본을 덮어쓰거나 중복 설치함.
         command = _package_update(status.executable, _package_names(spec.key))
         if command:

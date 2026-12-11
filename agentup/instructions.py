@@ -178,7 +178,12 @@ def sync_instructions(
             root = Path(environment.get("CRUSH_GLOBAL_CONFIG") or str(
                 Path(environment.get("XDG_CONFIG_HOME") or str(base / ".config")) / "crush"
             ))
-        destination = root / DESTINATIONS[spec.key]
+        relative = DESTINATIONS.get(spec.key)
+        if relative is None:
+            results.append(SyncResult(spec.name, root, "skip",
+                                      tr("global instructions not supported", "글로벌 지침 미지원")))
+            continue
+        destination = root / relative
         try:
             available = root.is_dir()
             if not available and spec.key == "crush":

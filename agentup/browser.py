@@ -33,6 +33,7 @@ RELEASE_PAGES = {
     "omp": "https://github.com/can1357/oh-my-pi/releases",
     "openclaw": "https://github.com/openclaw/openclaw/releases",
     "opencode": "https://github.com/anomalyco/opencode/releases",
+    "ori": "https://openrouter.ai/docs/guides/ori/changelog",
     "pi": "https://github.com/earendil-works/pi/releases",
     "pi-bolt": "https://github.com/opensec-git/Pi-Bolt/releases",
     "prime-agent": "https://github.com/PrimeIntellect-ai/prime-agent/releases",
